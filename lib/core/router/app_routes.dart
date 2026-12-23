@@ -1,5 +1,3 @@
-import '../../models/call_model.dart';
-
 /// Every location in the app. Build paths here, never by hand in a widget.
 abstract final class AppRoutes {
   static const String splash = '/splash';
@@ -37,6 +35,9 @@ abstract final class AppRoutes {
   static const String settingsAppearance = '/settings/appearance';
   static const String settingsHelp = '/settings/help';
   static const String settingsAbout = '/settings/about';
+
+  /// The running call.
+  static const String call = '/call';
   static const String settingsDelete = '/settings/delete-account';
 
   /// Waits on the splash, then continues to [location].
@@ -55,6 +56,4 @@ abstract final class AppRoutes {
       message == null ? '$chats/$id' : '$chats/$id?message=$message';
   static String user(String id) => '/user/$id';
   static String story(String userId) => '/stories/$userId';
-  static String call(String userId, CallType type, {bool incoming = false}) =>
-      '/call/$userId?type=${type.name}${incoming ? '&incoming=true' : ''}';
 }

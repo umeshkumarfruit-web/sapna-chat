@@ -16,14 +16,11 @@ import '../services/mock/mock_repositories.dart';
 import '../services/mock/sample_users.dart';
 import '../services/repositories/repositories.dart';
 
-// Sample data for features that later phases connect: stories and calls.
+// Sample data for features that a later phase connects: stories.
 // Everything else is real; those repositories live in each feature's `data`
 // folder.
 final storyRepositoryProvider = Provider<StoryRepository>(
   (ref) => const MockStoryRepository(),
-);
-final callRepositoryProvider = Provider<CallRepository>(
-  (ref) => const MockCallRepository(),
 );
 final mediaServiceProvider = Provider<MediaService>((ref) => MediaService());
 

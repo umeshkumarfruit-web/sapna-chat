@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'config/app_config.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/calls/widgets/call_host.dart';
 import 'features/contacts/controllers/contacts_controller.dart';
 import 'features/presence/providers/presence_provider.dart';
 import 'providers/app_providers.dart';
@@ -26,6 +27,7 @@ class SapnaChatApp extends ConsumerWidget {
       themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const _AppScrollBehavior(),
+      builder: (_, child) => CallHost(child: child!),
     );
   }
 }

@@ -4,75 +4,84 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/router/app_routes.dart';
-import '../../../models/call_model.dart';
-import '../../../providers/app_providers.dart';
+import '../controllers/call_controller.dart';
 import '../widgets/audio_call_view.dart';
 import '../widgets/incoming_call_view.dart';
 import '../widgets/video_call_view.dart';
 
-/// Chooses the incoming, audio or video design. No call is ever placed.
+/// The running call. Leaving this screen does not end it: `CallHost` then shows
+/// a bar that leads back.
 class CallScreen extends ConsumerStatefulWidget {
-  const CallScreen({
-    required this.userId,
-    required this.type,
-    required this.isIncoming,
-    super.key,
-  });
-
-  final String userId;
-  final CallType type;
-  final bool isIncoming;
+  const CallScreen({super.key});
 
   @override
   ConsumerState<CallScreen> createState() => _CallScreenState();
 }
 
 class _CallScreenState extends ConsumerState<CallScreen> {
-  late bool _ringing = widget.isIncoming;
+  /// Kept so that the screen does not go blank while it closes.
+  ActiveCall? _last;
 
-  void _end() => context.canPop() ? context.pop() : context.go(AppRoutes.calls);
+  @override
+  void initState() {
+    super.initState();
+    // A bookmark or a page refresh: there is no call to show.
+    if (ref.read(callProvider) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
+    }
+  }
+
+  void _leave() {
+    if (!mounted) return;
+    context.canPop() ? context.pop() : context.go(AppRoutes.calls);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final users = ref.watch(usersProvider);
-    final user = users[widget.userId];
-    if (user == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: Text('This person is not in the preview.')),
-      );
-    }
-    final status = widget.isIncoming
-        ? 'Answered in preview, no audio'
-        : 'Calling preview, nobody is being rung';
+    ref.listen(callProvider, (_, now) {
+      if (now == null) _leave();
+    });
+    final call = _last = ref.watch(callProvider) ?? _last;
+    if (call == null) return const ColoredBox(color: Color(0xFF1B1310));
+    final calls = ref.read(callProvider.notifier);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: const Color(0xFF1B1310),
-        body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          child: _ringing
-              ? IncomingCallView(
-                  key: const ValueKey('incoming'),
-                  user: user,
-                  type: widget.type,
-                  onDecline: _end,
-                  onAccept: () => setState(() => _ringing = false),
-                )
-              : widget.type == CallType.video
-              ? VideoCallView(
-                  key: const ValueKey('video'),
-                  user: user,
-                  me: ref.watch(currentUserProvider),
-                  status: status,
-                  onEnd: _end,
-                )
-              : AudioCallView(
-                  key: const ValueKey('audio'),
-                  user: user,
-                  status: status,
-                  onEnd: _end,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              child: call.phase == CallPhase.incoming
+                  ? IncomingCallView(
+                      key: const ValueKey('incoming'),
+                      call: call,
+                      onDecline: calls.hangUp,
+                      onAccept: calls.accept,
+                    )
+                  : call.isVideo
+                  ? VideoCallView(key: const ValueKey('video'), call: call)
+                  : AudioCallView(key: const ValueKey('audio'), call: call),
+            ),
+            if (call.phase != CallPhase.incoming)
+              Positioned(
+                top: 0,
+                left: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: IconButton(
+                      tooltip: 'Back to the app',
+                      color: Colors.white,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                      iconSize: 32,
+                      onPressed: _leave,
+                    ),
+                  ),
                 ),
+              ),
+          ],
         ),
       ),
     );

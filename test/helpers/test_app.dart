@@ -12,6 +12,9 @@ import 'package:sapna_chat/core/router/app_router.dart';
 import 'package:sapna_chat/features/authentication/data/auth_repository.dart';
 import 'package:sapna_chat/features/authentication/providers/auth_provider.dart';
 import 'package:sapna_chat/features/blocked_users/data/blocked_user_repository.dart';
+import 'package:sapna_chat/features/calls/data/call_repository.dart';
+import 'package:sapna_chat/features/calls/services/call_peer.dart';
+import 'package:sapna_chat/features/calls/services/call_ringer.dart';
 import 'package:sapna_chat/features/chats/data/chat_repository.dart';
 import 'package:sapna_chat/features/contacts/data/contact_repository.dart';
 import 'package:sapna_chat/features/friend_requests/data/friend_request_repository.dart';
@@ -25,6 +28,7 @@ import 'package:sapna_chat/providers/app_providers.dart';
 import 'package:sapna_chat/services/media_service.dart';
 import 'package:sapna_chat/services/supabase_service.dart';
 
+import 'fake_calls.dart';
 import 'fake_chats.dart';
 import 'fake_people.dart';
 import 'fakes.dart';
@@ -79,6 +83,8 @@ class TestBackend {
   final FakeProfiles profiles;
   final FakePeople people;
   late final FakeChats chats = FakeChats.sample(people);
+  late final FakeCalls calls = FakeCalls.sample(people);
+  final FakeRinger ringer = FakeRinger();
   final FakeSettings settings = FakeSettings();
   final FakePresence presence = FakePresence();
   final FakeMedia media = FakeMedia(tinyPng);
@@ -101,6 +107,10 @@ class TestBackend {
       chatRepositoryProvider.overrideWithValue(chats.chats('u1')),
       messageRepositoryProvider.overrideWithValue(chats.messages('u1')),
       chatMediaRepositoryProvider.overrideWithValue(chats.media),
+      callRepositoryProvider.overrideWithValue(calls.of('u1')),
+      callPeerProvider.overrideWithValue(calls.devices('u1')),
+      callRingerProvider.overrideWithValue(ringer),
+      canSwitchSpeakerProvider.overrideWithValue(true),
     ],
   );
 }

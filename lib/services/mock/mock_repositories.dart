@@ -1,8 +1,6 @@
 import '../../config/app_config.dart';
-import '../../models/call_model.dart';
 import '../../models/story_model.dart';
 import '../repositories/repositories.dart';
-import 'sample_calls.dart';
 import 'sample_stories.dart';
 
 /// Answers after a short delay so loading states can be seen.
@@ -14,11 +12,4 @@ class MockStoryRepository implements StoryRepository {
 
   @override
   Future<List<StoryGroup>> fetchStories() => _reply(SampleStories.build);
-}
-
-class MockCallRepository implements CallRepository {
-  const MockCallRepository();
-
-  @override
-  Future<List<CallModel>> fetchCalls() => _reply(SampleCalls.build);
 }

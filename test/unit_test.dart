@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapna_chat/core/helpers/date_labels.dart';
 import 'package:sapna_chat/core/utils/validators.dart';
 import 'package:sapna_chat/features/authentication/data/countries.dart';
-import 'package:sapna_chat/services/mock/sample_calls.dart';
 import 'package:sapna_chat/services/mock/sample_stories.dart';
 import 'package:sapna_chat/services/mock/sample_users.dart';
 
@@ -69,7 +68,6 @@ void main() {
         ids,
         containsAll({for (final g in SampleStories.build()) g.userId}),
       );
-      expect(ids, containsAll({for (final c in SampleCalls.build()) c.userId}));
     });
 
     test('countries have a two-letter code and a flag', () {

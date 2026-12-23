@@ -1,7 +1,7 @@
 name: sapna_chat
-description: Sapna Chat - a white and orange messaging app. Phase 3, contacts and friend requests.
+description: Sapna Chat - a white and orange messaging app. Chats and calls between friends.
 publish_to: 'none'
-version: 4.0.0+4
+version: 5.0.0+5
 
 environment:
   sdk: ^3.13.0
@@ -14,6 +14,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   flutter_svg: ^2.6.0
+  flutter_webrtc: ^1.8.0
   go_router: ^18.2.1
   google_fonts: ^9.0.0
   http: ^1.6.0
@@ -42,5 +43,6 @@ flutter:
     - assets/images/onboarding/
     - assets/images/scenes/
     - assets/animations/
+    - assets/sounds/
     # Picked up automatically by the google_fonts package.
     - assets/fonts/

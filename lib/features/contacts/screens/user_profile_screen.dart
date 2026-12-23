@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_dimens.dart';
@@ -21,6 +20,7 @@ import '../../../shared/widgets/pressable.dart';
 import '../../../shared/widgets/preview_note.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../calls/widgets/start_call.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../controllers/contact_actions_controller.dart';
 import '../controllers/contacts_controller.dart';
@@ -36,7 +36,7 @@ class UserProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (userId == ref.watch(userIdProvider)) return const ProfileScreen();
-    // People from the sample stories and calls open here too.
+    // People from the sample stories open here too.
     final sample = userId == SampleUsers.meId
         ? null
         : ref.watch(usersProvider)[userId];
@@ -210,6 +210,23 @@ class _Connection extends ConsumerWidget {
                 ? null
                 : () => openChat(context, ref, contact.user.id),
           ),
+          Row(
+            spacing: 10,
+            children: [
+              _QuickAction(
+                icon: Icons.call_outlined,
+                label: 'Audio',
+                onTap: () =>
+                    startCall(context, ref, contact.user, CallType.audio),
+              ),
+              _QuickAction(
+                icon: Icons.videocam_outlined,
+                label: 'Video',
+                onTap: () =>
+                    startCall(context, ref, contact.user, CallType.video),
+              ),
+            ],
+          ),
           secondary('Remove friend', ContactAction.remove),
         ],
         ContactStatus.blocked => [
@@ -252,7 +269,7 @@ class _StatusLabel extends StatelessWidget {
   );
 }
 
-/// Someone from the sample stories and calls.
+/// Someone from the sample stories.
 class _SampleBody extends StatelessWidget {
   const _SampleBody({required this.user});
 
@@ -275,21 +292,6 @@ class _SampleBody extends StatelessWidget {
         ),
       ),
       const SizedBox(height: AppSpace.xl),
-      Row(
-        spacing: 10,
-        children: [
-          _QuickAction(
-            icon: Icons.call_outlined,
-            label: 'Audio',
-            onTap: () => context.push(AppRoutes.call(user.id, CallType.audio)),
-          ),
-          _QuickAction(
-            icon: Icons.videocam_outlined,
-            label: 'Video',
-            onTap: () => context.push(AppRoutes.call(user.id, CallType.video)),
-          ),
-        ],
-      ),
       SettingsGroup(
         title: 'About',
         children: [
@@ -298,7 +300,7 @@ class _SampleBody extends StatelessWidget {
       ),
       const SizedBox(height: 16),
       const PreviewNote(
-        'An invented person from the sample calls and stories. Your real friends are '
+        'An invented person from the sample stories. Your real friends are '
         'under Contacts.',
       ),
     ],

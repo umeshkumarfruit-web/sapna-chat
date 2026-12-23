@@ -7,7 +7,6 @@ import 'package:sapna_chat/core/errors/app_exceptions.dart';
 import 'package:sapna_chat/core/router/app_routes.dart';
 import 'package:sapna_chat/features/authentication/providers/auth_provider.dart';
 import 'package:sapna_chat/features/profile/providers/profile_provider.dart';
-import 'package:sapna_chat/models/call_model.dart';
 
 import 'helpers/fakes.dart';
 import 'helpers/test_app.dart';
@@ -19,6 +18,8 @@ final Map<String, String> _routes = {
   AppRoutes.chat('c-omar'): 'You can only write to friends.',
   AppRoutes.updates: 'My story',
   AppRoutes.calls: 'Outgoing',
+  // Nothing is running, so this leads to the history.
+  AppRoutes.call: 'Outgoing',
   AppRoutes.contacts: 'My contacts',
   AppRoutes.archived: 'Leela Menon',
   AppRoutes.findPeople: 'Who are you looking for?',
@@ -32,10 +33,6 @@ final Map<String, String> _routes = {
   AppRoutes.story('me'): '4 views',
   AppRoutes.storyCreate: 'New story',
   AppRoutes.storyText: 'Write something',
-  AppRoutes.call('kabir', CallType.audio): 'Speaker',
-  AppRoutes.call('kabir', CallType.video): 'Flip',
-  AppRoutes.call('kabir', CallType.audio, incoming: true): 'Accept',
-  AppRoutes.call('kabir', CallType.video, incoming: true): 'Decline',
   AppRoutes.profile: 'My profile',
   AppRoutes.profileEdit: 'Edit profile',
   AppRoutes.settings: 'Account information',

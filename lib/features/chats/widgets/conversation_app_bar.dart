@@ -3,9 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
-import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
+import '../../../models/call_model.dart';
 import '../../../models/chat_model.dart';
+import '../../calls/widgets/start_call.dart';
 import '../../contacts/widgets/live_presence.dart';
 import '../../messages/controllers/typing_controller.dart';
 
@@ -82,12 +83,16 @@ class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
         IconButton(
           tooltip: 'Audio call',
           icon: const Icon(Icons.call_outlined),
-          onPressed: () => AppFeedback.comingLater(context, 'Calling'),
+          onPressed: chat.canWrite
+              ? () => startCall(context, ref, chat.peer, CallType.audio)
+              : null,
         ),
         IconButton(
           tooltip: 'Video call',
           icon: const Icon(Icons.videocam_outlined, size: 27),
-          onPressed: () => AppFeedback.comingLater(context, 'Video calling'),
+          onPressed: chat.canWrite
+              ? () => startCall(context, ref, chat.peer, CallType.video)
+              : null,
         ),
         PopupMenuButton<ConversationMenu>(
           tooltip: 'More options',

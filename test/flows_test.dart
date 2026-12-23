@@ -67,17 +67,4 @@ void main() {
     expect(find.textContaining('2 stories'), findsOneWidget);
     await app.close();
   });
-
-  appTest('call controls toggle and End leaves the screen', (tester) async {
-    final app = await startApp(tester, at: AppRoutes.calls);
-    await tester.tap(find.byTooltip('Call Kabir').first);
-    await app.settle();
-    await tester.tap(find.text('Mute'));
-    await app.settle(300);
-    expect(find.text('Unmute'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.call_end_rounded));
-    await app.settle();
-    expect(app.location, AppRoutes.calls);
-    await app.close();
-  });
 }

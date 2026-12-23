@@ -42,7 +42,6 @@ import '../../features/stories/screens/story_viewer_screen.dart';
 import '../../features/stories/screens/text_story_screen.dart';
 import '../../features/stories/screens/updates_screen.dart';
 import '../../features/user_search/screens/find_people_screen.dart';
-import '../../models/call_model.dart';
 import '../../shared/widgets/state_views.dart';
 import '../extensions/context_extensions.dart';
 import 'app_routes.dart';
@@ -169,18 +168,8 @@ List<RouteBase> buildRoutes() {
       builder: (_, state) => PhotoStoryScreen(bytes: state.extra! as Uint8List),
     ),
     GoRoute(
-      path: '/call/:userId',
-      pageBuilder: (_, state) => immersivePage(
-        state,
-        CallScreen(
-          key: ValueKey(state.uri),
-          userId: state.pathParameters['userId']!,
-          type: state.uri.queryParameters['type'] == CallType.video.name
-              ? CallType.video
-              : CallType.audio,
-          isIncoming: state.uri.queryParameters['incoming'] == 'true',
-        ),
-      ),
+      path: AppRoutes.call,
+      pageBuilder: (_, state) => immersivePage(state, const CallScreen()),
     ),
     page(AppRoutes.profile, const ProfileScreen()),
     page(AppRoutes.profileEdit, const EditProfileScreen()),

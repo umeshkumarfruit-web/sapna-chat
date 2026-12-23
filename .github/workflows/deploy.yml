@@ -38,6 +38,7 @@ jobs:
           flutter build web --release \
             --base-href "/${GITHUB_REPOSITORY#*/}/" \
             --dart-define=APP_ENV=production \
+            --dart-define=WEBRTC_USE_HTML_ELEMENT_VIEW=true \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - uses: actions/upload-pages-artifact@v3

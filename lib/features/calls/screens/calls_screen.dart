@@ -1,13 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/helpers/date_labels.dart';
-import '../../../core/router/app_routes.dart';
 import '../../../models/call_model.dart';
-import '../../../providers/app_providers.dart';
 import '../../../shared/widgets/async_view.dart';
 import '../../../shared/widgets/search_field.dart';
 import '../../../shared/widgets/section_header.dart';
@@ -32,11 +32,16 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
     final ok = await AppFeedback.confirm(
       context,
       title: 'Clear call history?',
-      message: 'The sample calls come back when you restart the app.',
+      message: 'The other people keep their own history.',
       action: 'Clear',
       destructive: true,
     );
-    if (ok) ref.read(callsProvider.notifier).clear();
+    if (!ok) return;
+    try {
+      await ref.read(callsProvider.notifier).clear();
+    } on AppException catch (error) {
+      if (mounted) AppFeedback.show(context, error.message);
+    }
   }
 
   void _toggleSearch() => setState(() {
@@ -49,21 +54,7 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
     appBar: HomeAppBar(
       title: 'Calls',
       onSearch: _toggleSearch,
-      menu: [
-        (
-          label: 'Preview incoming audio call',
-          onTap: () => context.push(
-            AppRoutes.call('kabir', CallType.audio, incoming: true),
-          ),
-        ),
-        (
-          label: 'Preview incoming video call',
-          onTap: () => context.push(
-            AppRoutes.call('ananya', CallType.video, incoming: true),
-          ),
-        ),
-        (label: 'Clear call history', onTap: _clear),
-      ],
+      menu: [(label: 'Clear call history', onTap: _clear)],
     ),
     body: Column(
       children: [
@@ -118,11 +109,10 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
   );
 
   Widget _list(List<CallModel> calls) {
-    final users = ref.watch(usersProvider);
     final visible = [
       for (final call in calls)
         if ((_filter == null || call.direction == _filter) &&
-            (users[call.userId]?.matches(_query) ?? false))
+            call.peer.matches(_query))
           call,
     ];
     if (visible.isEmpty) {
@@ -137,6 +127,11 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: visible.length,
       itemBuilder: (_, i) {
+        if (i == visible.length - 1) {
+          unawaited(
+            Future.microtask(ref.read(callsProvider.notifier).loadMore),
+          );
+        }
         final call = visible[i];
         final day = DateLabels.day(call.startedAt);
         final isNewDay =
@@ -145,7 +140,7 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (isNewDay) SectionHeader(day),
-            CallTile(call: call, user: users[call.userId]!),
+            CallTile(call: call),
           ],
         );
       },

@@ -1,6 +1,6 @@
 # Sapna Chat
 
-A white and orange messaging app built with Flutter. This is **Phase 4 of 10**: real accounts, contacts, friend requests and one-to-one chats with photos, videos, documents and voice messages on Supabase. Stories and calls still show sample data.
+A white and orange messaging app built with Flutter. Real accounts, contacts, friend requests, one-to-one chats with photos, videos, documents and voice messages, and one-to-one audio and video calls. Stories still show sample data.
 
 ![Account screens](docs/screenshots/phase2_account.png)
 
@@ -38,7 +38,7 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 - **Requests:** Contacts > Incoming and Sent. Both people see changes without refreshing.
 - **Chat:** open a friend's profile and choose Message. Both people see messages, ticks and typing live.
 - **Message actions:** press and hold a message, or right-click on a computer. Swipe right to reply.
-- **Incoming call design:** Calls > More options > Preview incoming call.
+- **Calls:** open a chat with a friend and tap the phone or the camera. Both people need the app open.
 - **Theme:** Settings > Dark mode.
 
 ## Structure
@@ -72,10 +72,11 @@ Each feature owns its `screens`, `widgets` and `controllers`.
 | Real, from Supabase | Sample, until its phase |
 |---|---|
 | Login, session, logout | Stories |
-| My profile, username, picture | Calls |
-| Contacts, friend requests, search, blocking | People inside sample stories and calls |
+| My profile, username, picture | People inside sample stories |
+| Contacts, friend requests, search, blocking | |
 | Other people's profiles, online status, last seen | |
 | Chats, messages, files, voice messages | |
+| Audio and video calls, call history | |
 | Theme, notification and privacy settings | |
 | Account deletion request | |
 
@@ -93,7 +94,7 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 
 **Supabase configuration.** Besides the migrations, nothing new. `016` turns on the `pg_trgm` extension by itself.
 
-**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs the 270 database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
+**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs the 324 database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
 
 **Known limitations**
 
@@ -126,7 +127,27 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 - A video's first picture is read from the video itself, so it takes a moment to appear.
 - Voice messages recorded in some browsers are WebM, which older iPhones cannot play.
 - Files can be up to 25 MB. The free Supabase plan stores 1 GB in total.
-- Voice and video calls, stories, and group chats are not part of this phase.
+
+## Calls
+
+**How it works.** `CallController` runs the one call of a device, whatever page is open. `CallPeer` is the WebRTC side: microphone, camera and the direct connection. The database decides who may call whom, notices when someone is busy, and keeps the history. Sound and picture go **directly from device to device** and are encrypted on the way by WebRTC. Nothing is recorded.
+
+**Web builds** need `--dart-define=WEBRTC_USE_HTML_ELEMENT_VIEW=true`, as in `.github/workflows/deploy.yml`. The browser then shows the video itself. Without it, pictures can stay black.
+
+**Migration.** `023_create_calls.sql`. Run it before publishing the app.
+
+**Realtime.** `calls:<user id>` says which call changed. `call:<call id>` lets the two devices find each other and closes with the call. Both are private channels.
+
+**Cost.** None. The app uses two public STUN servers, from Google and Cloudflare, which only tell a device its own internet address.
+
+**Known limitations**
+
+- It rings only while the other person has the app open. Ringing a closed app needs push notifications: [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md).
+- Some pairs of networks, often mobile data or offices, do not allow a direct connection. The app then says so. A relay (TURN) server would solve it, but relays all sound and picture and usually costs money. Add one to the server list in `call_peer.dart`, with short-lived passwords from a server function.
+- A direct connection shows each device the internet address of the other. Only friends can call each other.
+- On Android, the system can silence the microphone while the app is in the background.
+- "Camera off" sends black pictures. The camera light may stay on.
+- No group calls, no screen sharing, and an audio call cannot become a video call.
 
 ## Documents
 
@@ -139,6 +160,7 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables and functions |
 | [SECURITY.md](SECURITY.md) | Access rules and launch checklist |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Put it online for free: GitHub Pages, Supabase, Google sign-in |
+| [CALLS_REPORT.md](CALLS_REPORT.md) | How calls were tested |
 | [PHASE_4_REPORT.md](PHASE_4_REPORT.md) | What was tested, and what was not |
 | [PHASE_3_REPORT.md](PHASE_3_REPORT.md), [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | The same for earlier phases |
 
@@ -171,6 +193,7 @@ Fonts are Figtree and Baloo 2, bundled under the SIL Open Font License.
 | `supabase_flutter` | Auth, database, storage, realtime |
 | `file_picker`, `image_picker` | Choosing files |
 | `video_player`, `just_audio` | Playing videos and voice messages |
+| `flutter_webrtc` | Audio and video calls |
 | `record`, `path_provider` | Recording voice messages |
 | `uuid` | Message ids |
 | `http` | Recognises network failures |

@@ -54,6 +54,14 @@ Each person has one private Realtime channel, `presence:<user id>`. Only they ca
 - Realtime messages contain only the id of a conversation.
 - **There is no end-to-end encryption.** Whoever runs the Supabase project can read messages.
 
+## Calls
+
+- Only friends without a block can call. A block or an unfriend ends a running call in the database and closes its channel.
+- The `calls` table has no grants and no policies for the app, like the chat tables.
+- `call:<call id>` can be used only by the two people, and only until the call ends. It carries connection details, never sound or picture.
+- WebRTC encrypts sound and picture between the two devices. The keys are checked with details that travel through Supabase, so this is not a claim of independently reviewed end-to-end encryption.
+- Friends in a call can see each other's internet address, because they connect directly.
+
 ## Keys
 
 - The publishable key is meant to be in the app.

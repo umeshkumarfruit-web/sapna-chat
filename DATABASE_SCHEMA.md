@@ -1,6 +1,6 @@
 # Database schema
 
-Twenty-two SQL files in `supabase/migrations` build everything, in order.
+Twenty-three SQL files in `supabase/migrations` build everything, in order.
 
 | File | Creates |
 |---|---|
@@ -26,8 +26,9 @@ Twenty-two SQL files in `supabase/migrations` build everything, in order.
 | `020_create_message_functions` | Everything the app does with messages |
 | `021_create_message_realtime` | Inbox and typing channels |
 | `022_create_push_tokens` | Device addresses for notifications |
+| `023_create_calls` | Calls, their functions and channels |
 
-Never edit a file that has already run on a project. Add `023_...sql` instead.
+Never edit a file that has already run on a project. Add `024_...sql` instead.
 
 ## Tables
 
@@ -70,6 +71,8 @@ The app has no direct access to the chat tables below, not even for reading.
 
 **message_receipts**: `delivered_at`, and `read_at` only if the reader shares read receipts. **message_deletions**: who deleted what, `for_me` or `for_everyone`. **message_reactions**: one emoji per person and message. **message_media**: path, type, size, name, dimensions, length, waveform. **push_tokens**: `token`, `platform`.
 
+**calls**: `caller_id`, `callee_id`, `call_type`, `status` (ringing, active, ended, missed, declined, busy), when it was created, answered and ended, the last sign of life of each side, and who cleared it from their history.
+
 ## Functions the app calls
 
 | Function | Does |
@@ -101,6 +104,11 @@ The app has no direct access to the chat tables below, not even for reading.
 | `set_reaction(message_id, emoji)` | Null removes it |
 | `mark_read(conversation, up_to_seq)`, `mark_delivered()` | One call for many messages |
 | `set_conversation_flags(...)`, `archive_all_conversations(archived)` | Pin, archive, mute |
+| `start_call(call_id, target, kind)` | Friends only. One call at a time, 30 in 10 minutes |
+| `accept_call(call_id)`, `end_call(call_id)` | Answer on one device; hang up, decline or give up |
+| `keep_call_alive(call_id)` | Every 20 seconds. A call without it ends after a minute |
+| `get_call(call_id)`, `get_ringing_call()`, `get_calls(before_time, page_size)` | One call, what rings now, the history |
+| `clear_calls()` | For the caller only |
 | `register_push_token(token, platform)`, `remove_push_token(token)` | This device |
 | `block_user(target)`, `unblock_user(target)` | Blocking also ends the friendship and cancels the open request |
 

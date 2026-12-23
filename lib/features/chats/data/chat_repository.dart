@@ -52,6 +52,25 @@ final RegExp uuidPattern = RegExp(
   r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
 );
 
+/// The other person of a conversation or a call. [json] is null when they may
+/// not be named any more.
+UserModel readPeer(
+  SupabaseClient client,
+  String id,
+  Map<String, dynamic>? json,
+) => UserModel(
+  id: id,
+  name: json?['display_name'] as String? ?? '',
+  username: json?['username'] as String? ?? '',
+  phone: '',
+  about: json?['bio'] as String? ?? '',
+  avatar: switch (json?['avatar_path']) {
+    final String path =>
+      client.storage.from(SupabaseConfig.avatarsBucket).getPublicUrl(path),
+    _ => '',
+  },
+);
+
 class SupabaseChatRepository implements ChatRepository {
   const SupabaseChatRepository(this._client);
 
@@ -62,20 +81,7 @@ class SupabaseChatRepository implements ChatRepository {
     int number(String key) => (json[key] as num? ?? 0).toInt();
     return ChatModel(
       id: json['id'] as String,
-      peer: UserModel(
-        id: json['peer_id'] as String,
-        name: peer?['display_name'] as String? ?? '',
-        username: peer?['username'] as String? ?? '',
-        phone: '',
-        about: peer?['bio'] as String? ?? '',
-        avatar: switch (peer?['avatar_path']) {
-          final String path =>
-            _client.storage
-                .from(SupabaseConfig.avatarsBucket)
-                .getPublicUrl(path),
-          _ => '',
-        },
-      ),
+      peer: readPeer(_client, json['peer_id'] as String, peer),
       updatedAt: DateTime.parse(json['updated_at'] as String).toLocal(),
       version: number('version'),
       canSeePresence: json['peer_can_see_presence'] == true,

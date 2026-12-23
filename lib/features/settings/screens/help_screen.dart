@@ -23,8 +23,9 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'Why does nobody answer?',
-      'Your account and contacts are real, but chats, stories and calls still '
-          'show sample data. They connect to other people in later phases.',
+      'You can only call friends, and it rings only while they have Sapna Chat '
+          'open. If a call does not connect, try another network, such as '
+          'Wi-Fi.',
     ),
     (
       'How do I add a friend?',
@@ -39,7 +40,7 @@ class HelpScreen extends StatelessWidget {
     (
       'Where did my changes go?',
       'Your profile, photo and settings are saved to your account. Changes in '
-          'sample chats and stories disappear when you restart.',
+          'sample stories disappear when you restart.',
     ),
   ];
 

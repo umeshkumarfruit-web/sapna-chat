@@ -1,54 +1,59 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/user_model.dart';
+import '../controllers/call_controller.dart';
+import '../services/call_peer.dart';
 import 'call_backdrop.dart';
 import 'call_button.dart';
 import 'call_layout.dart';
 import 'call_title.dart';
 import 'pulsing_avatar.dart';
 
-class AudioCallView extends StatefulWidget {
-  const AudioCallView({
-    required this.user,
-    required this.status,
-    required this.onEnd,
-    super.key,
-  });
+class AudioCallView extends ConsumerWidget {
+  const AudioCallView({required this.call, super.key});
 
-  final UserModel user;
-  final String status;
-  final VoidCallback onEnd;
+  final ActiveCall call;
 
   @override
-  State<AudioCallView> createState() => _AudioCallViewState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final calls = ref.read(callProvider.notifier);
+    return CallBackdrop(
+      child: CallLayout(
+        body: [
+          PulsingAvatar(user: call.peer),
+          CallTitle(call: call),
+        ],
+        controls: [
+          if (call.phase != CallPhase.over) MuteButton(call: call),
+          CallButton.end(onPressed: calls.hangUp),
+          if (call.phase != CallPhase.over &&
+              ref.watch(canSwitchSpeakerProvider))
+            CallButton(
+              icon: call.isSpeakerOn
+                  ? Icons.volume_up_rounded
+                  : Icons.volume_down_rounded,
+              label: 'Speaker',
+              isActive: call.isSpeakerOn,
+              onPressed: calls.toggleSpeaker,
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-class _AudioCallViewState extends State<AudioCallView> {
-  bool _muted = false;
-  bool _speaker = false;
+class MuteButton extends ConsumerWidget {
+  const MuteButton({required this.call, this.size = 62, super.key});
+
+  final ActiveCall call;
+  final double size;
 
   @override
-  Widget build(BuildContext context) => CallBackdrop(
-    child: CallLayout(
-      body: [
-        PulsingAvatar(user: widget.user),
-        CallTitle(name: widget.user.name, status: widget.status),
-      ],
-      controls: [
-        CallButton(
-          icon: _muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
-          label: _muted ? 'Unmute' : 'Mute',
-          isActive: _muted,
-          onPressed: () => setState(() => _muted = !_muted),
-        ),
-        CallButton.end(onPressed: widget.onEnd),
-        CallButton(
-          icon: _speaker ? Icons.volume_up_rounded : Icons.volume_down_rounded,
-          label: 'Speaker',
-          isActive: _speaker,
-          onPressed: () => setState(() => _speaker = !_speaker),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => CallButton(
+    icon: call.isMicOn ? Icons.mic_none_rounded : Icons.mic_off_rounded,
+    label: call.isMicOn ? 'Mute' : 'Unmute',
+    size: size,
+    isActive: !call.isMicOn,
+    onPressed: ref.read(callProvider.notifier).toggleMicrophone,
   );
 }
