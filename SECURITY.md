@@ -1,0 +1,57 @@
+# Security
+
+The app is treated as untrusted. Anyone can take the publishable key out of it and call the API, so every rule lives in the database.
+
+## Who can do what
+
+| Data | Owner | Other signed-in people | Signed out |
+|---|---|---|---|
+| Own profile row | Read. Change name, bio, picture | Name, username, bio and allowed picture, through `get_public_profiles` | Nothing |
+| Username | Change through `change_username` | See above | Nothing |
+| Settings | Read, change | Nothing | Nothing |
+| Presence | Read. Update through `touch_presence` | Last seen, if set to Everyone | Nothing |
+| Devices | Read, add, rename, remove | Nothing | Nothing |
+| Username history | Read | Nothing | Nothing |
+| Deletion requests | Read, create, cancel | Nothing | Nothing |
+| Avatar files | List, add, replace, delete | Open by address | Open by address |
+
+Two layers protect each table: grants limit the columns, row level security limits the rows.
+
+## Phone numbers
+
+They exist only in `auth.users`, which the API does not expose. No table, function or channel returns one, and the app shows a number only to its owner.
+
+## SECURITY DEFINER functions
+
+They run with the owner's rights, so they are kept small: each takes the caller from `auth.uid()`, uses an empty `search_path`, and can be run only by signed-in people. Supabase's advisor lists them as warnings. That is expected.
+
+## Live presence
+
+Each person has one private Realtime channel, `presence:<user id>`. Only they can announce on it. Only people allowed to see their last seen can listen. "My contacts" counts as nobody until friends exist.
+
+## Keys
+
+- The publishable key is meant to be in the app.
+- The secret or `service_role` key skips every rule above. Keep it on servers only.
+- `.env*` files are ignored by Git, except `.env.example`.
+- If a secret key leaks, replace it in **Settings > API Keys** at once. Deleting the commit is not enough.
+
+## Errors
+
+The app shows its own short messages. Server text, SQL and stack traces are never shown.
+
+## Known trade-offs
+
+- **Login shows whether a number has an account.** Otherwise a mistyped number would create an empty account and cost an SMS. Rate limits slow down guessing.
+- **Session storage:** the session is kept in the app's private storage on phones and in local storage on the web, as the Supabase package does by default. It is not in the Keychain or Keystore.
+- **A released username is free at once.** Consider a waiting time before launch, so nobody can take over a name that was just dropped.
+- **Deletion is only a request.** A server job must process it: delete the files, then the Auth user, then mark the request completed.
+
+## Before launch
+
+- [ ] Two separate projects, production without test numbers
+- [ ] Rate limits, country limits and a spending alert for SMS
+- [ ] "Allow public access" off in Realtime settings
+- [ ] Security Advisor checked
+- [ ] Live test passed on the development project
+- [ ] Deletion requests are processed

@@ -1,6 +1,8 @@
 # Sapna Chat
 
-A white and orange messaging app built with Flutter. This is **Phase 1 of 10**: the complete frontend on sample data. There is no backend yet.
+A white and orange messaging app built with Flutter. This is **Phase 2 of 10**: real accounts, profiles, settings, pictures and online status on Supabase. Chats, contacts, stories and calls still show sample data.
+
+![Account screens](docs/screenshots/phase2_account.png)
 
 ![Main screens](docs/screenshots/phone_main.png)
 
@@ -8,11 +10,15 @@ A white and orange messaging app built with Flutter. This is **Phase 1 of 10**: 
 
 You need **Flutter 3.47 or newer** (check with `flutter --version`, update with `flutter upgrade`). Older versions cannot resolve the packages, because Material now ships as the separate `material_ui` package.
 
+Then create your Supabase project with [SUPABASE_SETUP.md](SUPABASE_SETUP.md) and run:
+
 ```sh
+cp .env.example .env.development     # add your URL and publishable key
 flutter pub get
-flutter run              # phone or emulator
-flutter run -d chrome    # web
+flutter run --dart-define-from-file=.env.development
 ```
+
+Without keys the app opens a page that says what is missing. It never pretends to log in.
 
 Checks:
 
@@ -28,8 +34,6 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 
 ## Try these
 
-- **Login:** any correctly formatted email and password, for example `aarav@example.com` and `chai12345`.
-- **One-time code:** any 6 digits continue. `000000` shows the error state. No SMS is ever sent.
 - **Message actions:** press and hold a message, or right-click on a computer. Swipe right to reply.
 - **Incoming call design:** Calls > More options > Preview incoming call.
 - **Theme:** Settings > Dark mode.
@@ -39,31 +43,49 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 ```
 lib/
   main.dart, app.dart
-  config/        app_config.dart: name, version, preview flags
-  core/          constants, theme, router, utils, helpers, extensions
-  models/        user, chat, message, story, call, contact
+  config/        app_config.dart: name, version, code timing
+  core/          config, constants, errors, theme, router, utils, helpers
+  models/        user, settings, presence, chat, message, story, call
   providers/     app_providers.dart: repositories and app-wide state
   services/
+    supabase_service.dart
     repositories/  interfaces the app depends on
     mock/          sample data and mock implementations
     media_service.dart
   features/      splash, onboarding, authentication, home, chats,
-                 stories, calls, contacts, profile, settings
+                 stories, calls, contacts, profile, settings, presence
   shared/        reusable widgets and components
-test/            unit, user-flow and every-route layout tests
+supabase/        config, migrations, database security tests
+test/            unit, account, user-flow, every-route and live tests
 tool/            generate_brand_assets.py: logo, icons, illustrations
 ```
 
 Each feature owns its `screens`, `widgets` and `controllers`.
 
-### Connecting a backend later
+### Where data comes from
 
-Screens never touch sample data directly. They read Riverpod controllers, which call the interfaces in `services/repositories/repositories.dart`. In a later phase:
+| Real, from Supabase | Sample, until its phase |
+|---|---|
+| Login, session, logout | Chats and messages |
+| My profile, username, picture | Contacts, friend requests, blocking |
+| Theme, notification and privacy settings | Stories |
+| My online status and last seen | Calls |
+| Account deletion request | Other people's profiles and online dots |
 
-1. Write Supabase classes that implement those interfaces.
-2. Bind them in `providers/app_providers.dart`.
-3. Extend the interfaces with writes (send, edit, react) and streams, and call them from the controllers, which change local state only today.
-4. `usersProvider`, `currentUserProvider` and the `SampleUsers.meId` constant still come from sample data. Replace them with the signed-in session.
+Real features follow one path: screen, then provider, then repository in `features/<name>/data`, then `services/supabase_service.dart`. Only repositories talk to Supabase, and they turn every failure into an `AppException` with a message for people.
+
+Sample features still use the interfaces in `services/repositories`. Replace their mock classes in later phases.
+
+## Documents
+
+| File | About |
+|---|---|
+| [SUPABASE_SETUP.md](SUPABASE_SETUP.md) | Start here: project, tables, keys |
+| [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) | SMS provider, codes, live test |
+| [STORAGE_SETUP.md](STORAGE_SETUP.md) | Profile pictures |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables and functions |
+| [SECURITY.md](SECURITY.md) | Access rules and launch checklist |
+| [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | What was tested, and what was not |
 
 ## Design system
 
@@ -90,7 +112,9 @@ Fonts are Figtree and Baloo 2, bundled under the SIL Open Font License.
 | `go_router` | Routes and the adaptive shell |
 | `google_fonts` | Typography from bundled files |
 | `flutter_svg` | Logo, avatars, illustrations |
-| `cached_network_image` | Remote avatars and photos, ready for Phase 2 |
+| `cached_network_image` | Remote avatars and photos |
+| `supabase_flutter` | Auth, database, storage, realtime |
+| `http` | Recognises network failures |
 | `lottie` | Empty-state animation |
 | `image_picker` | Profile, story and chat photos |
 | `permission_handler` | Camera permission on phones |
