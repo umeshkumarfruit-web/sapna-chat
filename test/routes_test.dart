@@ -1,19 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sapna_chat/core/config/supabase_config.dart';
+import 'package:sapna_chat/core/errors/app_exceptions.dart';
 import 'package:sapna_chat/core/router/app_routes.dart';
+import 'package:sapna_chat/features/authentication/providers/auth_provider.dart';
+import 'package:sapna_chat/features/profile/providers/profile_provider.dart';
 import 'package:sapna_chat/models/call_model.dart';
 
+import 'helpers/fakes.dart';
 import 'helpers/test_app.dart';
 
 /// Each location with a text that must be on it.
 final Map<String, String> _routes = {
-  AppRoutes.onboarding: 'Connect with people',
-  AppRoutes.login: 'Welcome back',
-  AppRoutes.signup: 'Create your account',
-  AppRoutes.phone: 'Your mobile number',
-  AppRoutes.otp: 'Enter the code',
-  AppRoutes.profileSetup: 'Set up your profile',
-  AppRoutes.usernameSetup: 'Choose a username',
   AppRoutes.chats: 'Ananya Iyer',
   AppRoutes.chat('ananya'): 'Perfect, you only missed Zoya.',
   AppRoutes.chat('trek'): 'Two pairs of socks. Trust me.',
@@ -22,7 +22,7 @@ final Map<String, String> _routes = {
   AppRoutes.contacts: 'My contacts',
   AppRoutes.archived: 'Dev Patel',
   AppRoutes.user('tara'): 'Tara Joshi',
-  AppRoutes.story('ananya'): 'ananya.iyer',
+  AppRoutes.story('ananya'): 'ananya_iyer',
   AppRoutes.story('me'): '4 views',
   AppRoutes.storyCreate: 'New story',
   AppRoutes.storyText: 'Write something',
@@ -33,7 +33,7 @@ final Map<String, String> _routes = {
   AppRoutes.profile: 'My profile',
   AppRoutes.profileEdit: 'Edit profile',
   AppRoutes.settings: 'Account information',
-  AppRoutes.settingsAccount: 'Change password',
+  AppRoutes.settingsAccount: 'Signed-in devices',
   AppRoutes.settingsPrivacy: 'Read receipts',
   AppRoutes.settingsBlocked: 'Vikram Singh',
   AppRoutes.settingsWallpaper: 'Dream stars',
@@ -49,6 +49,60 @@ final Map<String, String> _routes = {
   AppRoutes.user('nobody'): 'Person not found',
 };
 
+/// Pages outside the signed-in app, each with the state that opens it.
+final Map<String, (String, TestBackend Function())> _gates = {
+  AppRoutes.onboarding: ('Connect with people', _signedOut),
+  AppRoutes.login: ('Welcome back', _signedOut),
+  AppRoutes.signup: ('Create your account', _signedOut),
+  AppRoutes.otp: ('Enter the code', _signedOut),
+  AppRoutes.profileSetup: ('Set up your profile', _unfinished),
+  AppRoutes.usernameSetup: ('Choose a username', _unfinished),
+  AppRoutes.setupRequired: (
+    'Connect Supabase',
+    () => TestBackend(problem: ConfigurationProblem.secretKey),
+  ),
+  AppRoutes.profileUnavailable: (
+    'We could not load your account',
+    () => TestBackend(
+      profiles: FakeProfiles()..fetchFailure = AppErrorType.network,
+    ),
+  ),
+};
+
+TestBackend _signedOut() => TestBackend(signedIn: false);
+TestBackend _unfinished() =>
+    TestBackend(profiles: FakeProfiles(user: FakeProfiles.unfinished));
+
+Future<void> _openGates(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  ThemeMode theme = ThemeMode.light,
+}) async {
+  for (final MapEntry(key: route, value: (text, backend)) in _gates.entries) {
+    final app = await startApp(
+      tester,
+      at: route,
+      size: size,
+      theme: theme,
+      backend: backend(),
+    );
+    if (route == AppRoutes.otp) {
+      final codes = app.container.read(codeRequestProvider.notifier);
+      unawaited(codes.send('+915550100001', isNewAccount: false));
+      await app.settle(500);
+      await app.go(route);
+    }
+    if (route == AppRoutes.usernameSetup) {
+      final drafts = app.container.read(profileDraftProvider.notifier);
+      await drafts.save(name: 'Asha Iyer', bio: 'Hello');
+      await app.go(route);
+    }
+    expect(tester.takeException(), isNull, reason: '$route at $size');
+    expect(find.text(text), findsWidgets, reason: route);
+    await app.close();
+  }
+}
+
 void main() {
   for (final MapEntry(key: sizeName, value: size) in testSizes.entries) {
     for (final theme in [ThemeMode.light, ThemeMode.dark]) {
@@ -57,7 +111,7 @@ void main() {
       ) async {
         final app = await startApp(
           tester,
-          at: AppRoutes.login,
+          at: AppRoutes.chats,
           size: size,
           theme: theme,
         );
@@ -74,6 +128,18 @@ void main() {
       });
     }
   }
+
+  for (final MapEntry(key: name, value: size) in testSizes.entries) {
+    appTest('sign-in pages fit a $name in both themes', (tester) async {
+      await _openGates(tester, size: size);
+      await _openGates(tester, size: size, theme: ThemeMode.dark);
+    });
+  }
+
+  appTest('sign-in pages survive 1.6x text on a phone', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await _openGates(tester);
+  });
 
   appTest('main screens survive 1.6x text on a phone', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.6;

@@ -1,11 +1,23 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sapna_chat/app.dart';
+import 'package:sapna_chat/core/config/supabase_config.dart';
 import 'package:sapna_chat/core/router/app_router.dart';
+import 'package:sapna_chat/features/authentication/data/auth_repository.dart';
+import 'package:sapna_chat/features/presence/data/presence_repository.dart';
+import 'package:sapna_chat/features/profile/data/profile_repository.dart';
+import 'package:sapna_chat/features/settings/data/settings_repository.dart';
 import 'package:sapna_chat/providers/app_providers.dart';
+import 'package:sapna_chat/services/media_service.dart';
+import 'package:sapna_chat/services/supabase_service.dart';
+
+import 'fakes.dart';
 
 /// The screen sizes the app is checked on.
 const Map<String, Size> testSizes = {
@@ -15,16 +27,57 @@ const Map<String, Size> testSizes = {
   'desktop': Size(1440, 900),
 };
 
+/// A real 1x1 PNG.
+final Uint8List tinyPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA'
+  'WjR9awAAAABJRU5ErkJggg==',
+);
+
+class FakeMedia extends MediaService {
+  FakeMedia(this.photo);
+
+  Uint8List photo;
+
+  @override
+  Future<MediaResult> pick(ImageSource source) async =>
+      MediaResult(bytes: photo);
+}
+
 /// Like [testWidgets]. In a browser the engine's own accessibility tree would
 /// send focus events back into the test, so semantics stay off there.
 void appTest(String description, WidgetTesterCallback body) =>
     testWidgets(description, body, semanticsEnabled: !kIsWeb);
 
+class TestBackend {
+  TestBackend({bool signedIn = true, FakeProfiles? profiles, this.problem})
+    : auth = FakeAuth(user: signedIn ? FakeAuth.aarav : null),
+      profiles = profiles ?? FakeProfiles();
+
+  final FakeAuth auth;
+  final FakeProfiles profiles;
+  final FakeSettings settings = FakeSettings();
+  final FakePresence presence = FakePresence();
+  final FakeMedia media = FakeMedia(tinyPng);
+  final ConfigurationProblem? problem;
+
+  ProviderContainer container() => ProviderContainer(
+    overrides: [
+      configurationProblemProvider.overrideWithValue(problem),
+      authRepositoryProvider.overrideWithValue(auth),
+      profileRepositoryProvider.overrideWithValue(profiles),
+      settingsRepositoryProvider.overrideWithValue(settings),
+      presenceRepositoryProvider.overrideWithValue(presence),
+      mediaServiceProvider.overrideWithValue(media),
+    ],
+  );
+}
+
 class TestApp {
-  TestApp(this.tester, this.container);
+  TestApp(this.tester, this.container, this.backend);
 
   final WidgetTester tester;
   final ProviderContainer container;
+  final TestBackend backend;
 
   GoRouter get router => container.read(routerProvider);
   String get location => router.state.uri.toString();
@@ -53,6 +106,7 @@ class TestApp {
 Future<TestApp> startApp(
   WidgetTester tester, {
   required String at,
+  TestBackend? backend,
   Size size = const Size(390, 844),
   ThemeMode theme = ThemeMode.light,
 }) async {
@@ -63,16 +117,20 @@ Future<TestApp> startApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
 
-  final container = ProviderContainer();
-  container.read(themeModeProvider.notifier).set(theme);
-  final app = TestApp(tester, container);
-  app.router.go(at);
+  final server = backend ?? TestBackend();
+  final container = server.container();
+  final app = TestApp(tester, container, server);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
       child: const SapnaChatApp(),
     ),
   );
+  app.router.go(at);
   await app.settle();
+  if (theme != ThemeMode.light) {
+    container.read(themeModeProvider.notifier).set(theme);
+    await app.settle(400);
+  }
   return app;
 }

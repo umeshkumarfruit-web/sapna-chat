@@ -18,22 +18,6 @@ class _InstantChats implements ChatRepository {
 
 void main() {
   group('Validators', () {
-    test('email', () {
-      expect(Validators.email('a.b+c@mail.example.in'), isNull);
-      for (final bad in ['', 'a', 'a@b', 'a b@c.com', '@c.com']) {
-        expect(Validators.email(bad), isNotNull, reason: bad);
-      }
-    });
-
-    test('password needs 8 characters with letters and numbers', () {
-      expect(Validators.password('chai1234'), isNull);
-      for (final bad in ['', 'chai1', 'chaichai', '12345678']) {
-        expect(Validators.password(bad), isNotNull, reason: bad);
-      }
-      expect(Validators.confirmPassword('x', 'y'), isNotNull);
-      expect(Validators.confirmPassword('x', 'x'), isNull);
-    });
-
     test('phone respects the country length', () {
       expect(
         Validators.phone('55501 00100', minLength: 10, maxLength: 10),
@@ -46,11 +30,12 @@ void main() {
     });
 
     test('username', () {
-      expect(Validators.username('aarav.s_1'), isNull);
-      for (final bad in ['', 'ab', '1abc', 'Aarav', 'a b c', 'a' * 21]) {
+      for (final good in ['Asha_01', 'abc', 'a' * 30, '___']) {
+        expect(Validators.username(good), isNull, reason: good);
+      }
+      for (final bad in ['', 'ab', 'a.b.c', 'a b c', 'आशा', 'a' * 31]) {
         expect(Validators.username(bad), isNotNull, reason: bad);
       }
-      expect(Validators.username('kabir', taken: {'kabir'}), isNotNull);
     });
   });
 
