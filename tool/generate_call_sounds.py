@@ -4,7 +4,7 @@ import struct
 import wave
 from pathlib import Path
 
-RATE = 16000
+RATE = 8000
 OUT = Path(__file__).resolve().parent.parent / 'assets' / 'sounds'
 
 

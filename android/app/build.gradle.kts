@@ -29,12 +29,26 @@ android {
         versionName = flutter.versionName
     }
 
+    // Compressed native libraries: a much smaller download.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // Before publishing: add your own signing config here.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        // Only emulators use x86.
+        variant.packaging.jniLibs.excludes.add("lib/x86*/**")
     }
 }
 
