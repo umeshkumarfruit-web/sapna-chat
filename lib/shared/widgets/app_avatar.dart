@@ -44,7 +44,9 @@ class AppAvatar extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ClipOval(
-            child: AppImage(source: image, bytes: bytes),
+            child: image.isEmpty && bytes == null
+                ? _NoPicture(size: size)
+                : AppImage(source: image, bytes: bytes),
           ),
           if (isOnline)
             Positioned(
@@ -70,4 +72,20 @@ class AppAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _NoPicture extends StatelessWidget {
+  const _NoPicture({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.palette.tint,
+    child: Icon(
+      Icons.person_rounded,
+      size: size * 0.6,
+      color: context.colors.secondary,
+    ),
+  );
 }

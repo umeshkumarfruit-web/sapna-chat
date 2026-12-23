@@ -5,17 +5,8 @@ import '../../models/user_model.dart';
 /// Invented people for frontend previews. The numbers use a prefix that is not
 /// assigned to Indian mobiles, so they cannot reach a real person.
 abstract final class SampleUsers {
+  /// The signed-in person inside sample chats and stories.
   static const String meId = 'me';
-
-  static final UserModel me = UserModel(
-    id: meId,
-    name: 'Aarav Sharma',
-    username: 'aarav',
-    phone: '+91 55501 00100',
-    avatar: AppAssets.avatar('me'),
-    about: 'Chai first, replies later.',
-    isOnline: true,
-  );
 
   static List<UserModel> others() {
     final now = DateTime.now();
@@ -43,7 +34,7 @@ abstract final class SampleUsers {
       user(
         'ananya',
         'Ananya Iyer',
-        'ananya.iyer',
+        'ananya_iyer',
         112,
         'Sketching the city, one tiffin at a time.',
       ),
@@ -57,7 +48,7 @@ abstract final class SampleUsers {
       user(
         'meera',
         'Meera Nair',
-        'meera.nair',
+        'meera_nair',
         133,
         'Classical by day, indie by night.',
       ),
@@ -69,7 +60,7 @@ abstract final class SampleUsers {
         'Building small useful things.',
         minutesAway: 24,
       ),
-      user('zoya', 'Zoya Khan', 'zoya.k', 151, 'Filmmaker. Currently editing.'),
+      user('zoya', 'Zoya Khan', 'zoya_k', 151, 'Filmmaker. Currently editing.'),
       user(
         'dev',
         'Dev Patel',
@@ -88,7 +79,7 @@ abstract final class SampleUsers {
       user(
         'nikhil',
         'Nikhil Rao',
-        'nikhil.rao',
+        'nikhil_rao',
         182,
         'Weekend baker.',
         minutesAway: 1500,
@@ -104,7 +95,7 @@ abstract final class SampleUsers {
       user(
         'vikram',
         'Vikram Singh',
-        'vikram.s',
+        'vikram_s',
         203,
         'Slow mornings.',
         minutesAway: 3100,
@@ -112,7 +103,7 @@ abstract final class SampleUsers {
       user(
         'tara',
         'Tara Joshi',
-        'tara.joshi',
+        'tara_joshi',
         217,
         'Teaching maths, learning patience.',
       ),

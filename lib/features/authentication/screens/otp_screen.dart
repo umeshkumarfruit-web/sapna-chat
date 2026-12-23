@@ -1,41 +1,39 @@
 import 'dart:async';
 
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_config.dart';
 import '../../../core/constants/app_dimens.dart';
-import '../../../core/extensions/context_extensions.dart';
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/helpers/app_feedback.dart';
-import '../../../core/router/app_routes.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/preview_note.dart';
+import '../../../shared/widgets/form_message.dart';
+import '../../profile/providers/profile_provider.dart';
+import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/otp_input.dart';
 import '../widgets/submit_state.dart';
 
-class OtpScreen extends StatefulWidget {
-  const OtpScreen({required this.phone, super.key});
-
-  final String phone;
-
-  /// Typing this shows how a rejected code will look.
-  static const String sampleWrongCode = '000000';
+class OtpScreen extends ConsumerStatefulWidget {
+  const OtpScreen({super.key});
 
   @override
-  State<OtpScreen> createState() => _OtpScreenState();
+  ConsumerState<OtpScreen> createState() => _OtpScreenState();
 }
 
-class _OtpScreenState extends State<OtpScreen> with SubmitState {
+class _OtpScreenState extends ConsumerState<OtpScreen> with SubmitState {
   final _code = TextEditingController();
   Timer? _timer;
-  int _wait = AppConfig.otpResendSeconds;
-  String? _error;
+  bool _isResending = false;
+  bool _isIncomplete = false;
 
   @override
   void initState() {
     super.initState();
-    _startTimer();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -45,89 +43,90 @@ class _OtpScreenState extends State<OtpScreen> with SubmitState {
     super.dispose();
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _wait = AppConfig.otpResendSeconds;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_wait <= 1) timer.cancel();
-      setState(() => _wait--);
-    });
+  /// Counted from the send time, so it stays right after the app was paused.
+  int _secondsLeft(CodeRequest? request) {
+    if (request == null) return 0;
+    final passed = DateTime.now().difference(request.sentAt).inSeconds;
+    return (AppConfig.otpResendSeconds - passed).clamp(
+      0,
+      AppConfig.otpResendSeconds,
+    );
   }
 
-  void _resend() {
-    _code.clear();
-    setState(() {
-      _error = null;
-      _startTimer();
-    });
-    AppFeedback.show(context, 'Preview only. No new code was sent.');
-  }
-
-  void _verify() {
+  Future<void> _verify() async {
     if (_code.text.length < AppConfig.otpLength) {
-      setState(() => _error = 'Enter all ${AppConfig.otpLength} digits');
+      setState(() => _isIncomplete = true);
       return;
     }
-    submit(() {
-      if (_code.text == OtpScreen.sampleWrongCode) {
-        setState(
-          () => _error = 'That code is not right. Check it and try again',
-        );
-      } else {
-        context.go(AppRoutes.profileSetup);
+    final verified = await submit(() async {
+      await ref.read(codeRequestProvider.notifier).verify(_code.text);
+      try {
+        // Keep the button busy until the router knows where to go.
+        await ref.read(profileProvider.future);
+      } on AppException {
+        // Signed in. The router shows the Try again page for the profile.
       }
     });
+    if (verified || !mounted) return;
+    _code.clear();
+  }
+
+  Future<void> _resend() async {
+    if (_isResending || isSubmitting) return;
+    _code.clear();
+    setState(() {
+      _isResending = true;
+      _isIncomplete = false;
+    });
+    final sent = await submit(
+      () => ref.read(codeRequestProvider.notifier).resend(),
+    );
+    if (!mounted) return;
+    setState(() => _isResending = false);
+    if (sent) AppFeedback.show(context, 'A new code is on its way.');
+  }
+
+  void _onChanged(String _) {
+    clearError();
+    if (_isIncomplete) setState(() => _isIncomplete = false);
   }
 
   @override
-  Widget build(BuildContext context) => AuthScaffold(
-    canGoBack: true,
-    title: 'Enter the code',
-    message: widget.phone.isEmpty
-        ? 'Type the 6-digit code for your number.'
-        : 'Type the 6-digit code for ${widget.phone}.',
-    children: [
-      OtpInput(
-        controller: _code,
-        length: AppConfig.otpLength,
-        hasError: _error != null,
-        onChanged: (_) {
-          if (_error != null) setState(() => _error = null);
-        },
-        onCompleted: _verify,
-      ),
-      AnimatedSize(
-        duration: AppMotion.fast,
-        alignment: Alignment.topCenter,
-        child: _error == null
-            ? const SizedBox(width: double.infinity)
-            : Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.error,
-                    ),
-                  ),
-                ),
-              ),
-      ),
-      const SizedBox(height: AppSpace.lg),
-      const PreviewNote(
-        'Preview: no SMS was sent and nothing is verified. Any 6 digits '
-        'continue. Type ${OtpScreen.sampleWrongCode} to see the error state.',
-      ),
-      const SizedBox(height: AppSpace.xl),
-      AppButton(label: 'Continue', isLoading: isSubmitting, onPressed: _verify),
-      const SizedBox(height: 6),
-      Center(
-        child: TextButton(
-          onPressed: _wait > 0 ? null : _resend,
-          child: Text(_wait > 0 ? 'Resend code in ${_wait}s' : 'Resend code'),
+  Widget build(BuildContext context) {
+    final request = ref.watch(codeRequestProvider);
+    final wait = _secondsLeft(request);
+    final error = _isIncomplete
+        ? 'Enter all ${AppConfig.otpLength} digits'
+        : submitError?.message;
+    return AuthScaffold(
+      canGoBack: true,
+      title: 'Enter the code',
+      message:
+          'We sent a ${AppConfig.otpLength}-digit code to '
+          '${request?.phone ?? 'your number'}.',
+      children: [
+        OtpInput(
+          controller: _code,
+          length: AppConfig.otpLength,
+          hasError: error != null,
+          onChanged: _onChanged,
+          onCompleted: _verify,
         ),
-      ),
-    ],
-  );
+        FormMessage(error),
+        const SizedBox(height: AppSpace.xl),
+        AppButton(
+          label: 'Continue',
+          isLoading: isSubmitting,
+          onPressed: _verify,
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: TextButton(
+            onPressed: wait > 0 || isSubmitting ? null : _resend,
+            child: Text(wait > 0 ? 'Resend code in ${wait}s' : 'Resend code'),
+          ),
+        ),
+      ],
+    );
+  }
 }

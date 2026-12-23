@@ -6,8 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/authentication/screens/login_screen.dart';
 import '../../features/authentication/screens/otp_screen.dart';
-import '../../features/authentication/screens/phone_screen.dart';
 import '../../features/authentication/screens/profile_setup_screen.dart';
+import '../../features/authentication/screens/profile_unavailable_screen.dart';
+import '../../features/authentication/screens/setup_required_screen.dart';
 import '../../features/authentication/screens/signup_screen.dart';
 import '../../features/authentication/screens/username_screen.dart';
 import '../../features/calls/screens/call_screen.dart';
@@ -45,14 +46,20 @@ import '../../shared/widgets/state_views.dart';
 import '../extensions/context_extensions.dart';
 import 'app_routes.dart';
 import 'page_transitions.dart';
+import 'router_gate.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final gate = RouterGate(ref);
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
+    refreshListenable: gate,
+    redirect: (_, state) => gate.redirect(state.uri),
     routes: buildRoutes(),
     errorBuilder: (_, _) => const _NotFoundScreen(),
   );
-  ref.onDispose(router.dispose);
+  ref
+    ..onDispose(router.dispose)
+    ..onDispose(gate.dispose);
   return router;
 });
 
@@ -73,13 +80,11 @@ List<RouteBase> buildRoutes() {
       pageBuilder: (_, state) => fadePage(state, const LoginScreen()),
     ),
     page(AppRoutes.signup, const SignupScreen()),
-    page(AppRoutes.phone, const PhoneScreen()),
-    GoRoute(
-      path: AppRoutes.otp,
-      builder: (_, state) => OtpScreen(phone: state.extra as String? ?? ''),
-    ),
+    page(AppRoutes.otp, const OtpScreen()),
     page(AppRoutes.profileSetup, const ProfileSetupScreen()),
     page(AppRoutes.usernameSetup, const UsernameScreen()),
+    page(AppRoutes.setupRequired, const SetupRequiredScreen()),
+    page(AppRoutes.profileUnavailable, const ProfileUnavailableScreen()),
     StatefulShellRoute.indexedStack(
       builder: (_, state, shell) => HomeShell(
         shell: shell,

@@ -6,10 +6,11 @@ abstract final class AppRoutes {
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String signup = '/signup';
-  static const String phone = '/phone';
   static const String otp = '/otp';
   static const String profileSetup = '/setup/profile';
   static const String usernameSetup = '/setup/username';
+  static const String setupRequired = '/setup-required';
+  static const String profileUnavailable = '/profile-unavailable';
 
   static const String chats = '/chats';
   static const String updates = '/updates';
@@ -36,6 +37,17 @@ abstract final class AppRoutes {
   static const String settingsHelp = '/settings/help';
   static const String settingsAbout = '/settings/about';
   static const String settingsDelete = '/settings/delete-account';
+
+  /// Waits on the splash, then continues to [location].
+  static String splashThen(String location) =>
+      Uri(path: splash, queryParameters: {'from': location}).toString();
+
+  /// Where the splash leads. Only paths inside the app are followed.
+  static String afterSplash(Uri uri) {
+    final from = uri.queryParameters['from'] ?? '';
+    final isInside = from.startsWith('/') && !from.startsWith('//');
+    return isInside && !from.startsWith(splash) ? from : chats;
+  }
 
   static String chat(String id) => '$chats/$id';
   static String user(String id) => '/user/$id';

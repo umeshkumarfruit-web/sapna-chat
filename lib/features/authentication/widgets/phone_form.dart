@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,20 +8,33 @@ import '../../../core/extensions/context_extensions.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/preview_note.dart';
+import '../../../shared/widgets/form_message.dart';
 import '../data/countries.dart';
-import '../widgets/auth_scaffold.dart';
-import '../widgets/country_picker.dart';
-import '../widgets/submit_state.dart';
+import '../providers/auth_provider.dart';
+import 'country_picker.dart';
+import 'submit_state.dart';
 
-class PhoneScreen extends StatefulWidget {
-  const PhoneScreen({super.key});
+/// Country code, mobile number and the button that sends a code. Login and
+/// registration share it.
+class PhoneForm extends ConsumerStatefulWidget {
+  const PhoneForm({
+    required this.isNewAccount,
+    required this.buttonLabel,
+    this.canSubmit,
+    super.key,
+  });
+
+  final bool isNewAccount;
+  final String buttonLabel;
+
+  /// Return false to stop, for example until the terms are accepted.
+  final bool Function()? canSubmit;
 
   @override
-  State<PhoneScreen> createState() => _PhoneScreenState();
+  ConsumerState<PhoneForm> createState() => _PhoneFormState();
 }
 
-class _PhoneScreenState extends State<PhoneScreen> with SubmitState {
+class _PhoneFormState extends ConsumerState<PhoneForm> with SubmitState {
   final _phone = TextEditingController();
   Country _country = countries.first;
 
@@ -32,21 +46,32 @@ class _PhoneScreenState extends State<PhoneScreen> with SubmitState {
 
   Future<void> _pickCountry() async {
     final country = await showCountryPicker(context, _country);
-    if (country != null && mounted) setState(() => _country = country);
+    if (country == null || !mounted) return;
+    setState(() => _country = country);
+    if (hasTried) formKey.currentState?.validate();
   }
 
-  void _continue() => submit(
-    () => context.push(
-      AppRoutes.otp,
-      extra: '+${_country.dialCode} ${_phone.text.trim()}',
-    ),
-  );
+  Future<void> _send() async {
+    if (!(widget.canSubmit?.call() ?? true)) {
+      formKey.currentState?.validate();
+      return;
+    }
+    final sent = await submit(
+      () => ref
+          .read(codeRequestProvider.notifier)
+          .send(
+            _country.international(_phone.text),
+            isNewAccount: widget.isNewAccount,
+          ),
+    );
+    if (!sent || !mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await context.push(AppRoutes.otp);
+  }
 
   @override
-  Widget build(BuildContext context) => AuthScaffold(
-    canGoBack: true,
-    title: 'Your mobile number',
-    message: 'Friends use it to find you. We confirm it with a one-time code.',
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Form(
         key: formKey,
@@ -64,7 +89,7 @@ class _PhoneScreenState extends State<PhoneScreen> with SubmitState {
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: _pickCountry,
+                  onTap: isSubmitting ? null : _pickCountry,
                   child: Container(
                     height: 56,
                     padding: const EdgeInsets.only(left: 14, right: 8),
@@ -89,34 +114,31 @@ class _PhoneScreenState extends State<PhoneScreen> with SubmitState {
             Expanded(
               child: TextFormField(
                 controller: _phone,
-                autofocus: true,
                 keyboardType: TextInputType.phone,
                 autofillHints: const [AutofillHints.telephoneNumberNational],
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(_country.max),
+                  LengthLimitingTextInputFormatter(_country.max + 1),
                 ],
-                validator: (v) => Validators.phone(
-                  v,
+                validator: (value) => Validators.phone(
+                  _country.national(value ?? ''),
                   minLength: _country.min,
                   maxLength: _country.max,
                 ),
-                onFieldSubmitted: (_) => _continue(),
+                onChanged: (_) => clearError(),
+                onFieldSubmitted: (_) => _send(),
                 decoration: const InputDecoration(labelText: 'Mobile number'),
               ),
             ),
           ],
         ),
       ),
+      FormMessage(submitError?.message),
       const SizedBox(height: AppSpace.lg),
-      const PreviewNote(
-        'Preview: no SMS is sent and your number is not stored anywhere.',
-      ),
-      const SizedBox(height: AppSpace.xl),
       AppButton(
-        label: 'Continue',
+        label: widget.buttonLabel,
         isLoading: isSubmitting,
-        onPressed: _continue,
+        onPressed: _send,
       ),
     ],
   );

@@ -1,36 +1,12 @@
 /// Pure form validators. Each returns null when the value is acceptable.
 abstract final class Validators {
-  static final RegExp _email = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
-  static final RegExp _username = RegExp(r'^[a-z][a-z0-9._]{2,19}$');
+  static final RegExp _username = RegExp(r'^[A-Za-z0-9_]{3,30}$');
 
   static String? name(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'Enter your name';
     if (v.length < 2) return 'Use at least 2 characters';
     if (v.length > 40) return 'Use 40 characters or fewer';
-    return null;
-  }
-
-  static String? email(String? value) {
-    final v = value?.trim() ?? '';
-    if (v.isEmpty) return 'Enter your email address';
-    if (!_email.hasMatch(v)) return 'Enter an email like name@example.com';
-    return null;
-  }
-
-  static String? password(String? value) {
-    final v = value ?? '';
-    if (v.isEmpty) return 'Enter a password';
-    if (v.length < 8) return 'Use at least 8 characters';
-    if (!v.contains(RegExp('[A-Za-z]')) || !v.contains(RegExp('[0-9]'))) {
-      return 'Use both letters and numbers';
-    }
-    return null;
-  }
-
-  static String? confirmPassword(String? value, String password) {
-    if (value == null || value.isEmpty) return 'Enter the password again';
-    if (value != password) return 'The two passwords do not match';
     return null;
   }
 
@@ -45,16 +21,19 @@ abstract final class Validators {
     return null;
   }
 
-  static String? username(String? value, {Set<String> taken = const {}}) {
+  static String? username(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'Choose a username';
     if (v.length < 3) return 'Use at least 3 characters';
+    if (v.length > 30) return 'Use 30 characters or fewer';
     if (!_username.hasMatch(v)) {
-      return 'Start with a letter. Use a-z, 0-9, dots and underscores';
+      return 'Use only letters, numbers and underscores';
     }
-    if (taken.contains(v)) return '@$v is used in the sample data';
     return null;
   }
+
+  static String? requiredAbout(String? value) =>
+      (value ?? '').trim().isEmpty ? 'Write a few words' : about(value);
 
   static String? about(String? value) =>
       (value ?? '').length > 120 ? 'Use 120 characters or fewer' : null;

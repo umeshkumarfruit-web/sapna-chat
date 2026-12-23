@@ -12,14 +12,24 @@ class UserModel {
     this.isOnline = false,
     this.lastSeen,
     this.avatarBytes,
+    this.avatarPath,
   });
+
+  /// Stands in while a profile loads.
+  static const UserModel empty = UserModel(
+    id: '',
+    name: '',
+    username: '',
+    phone: '',
+    avatar: '',
+  );
 
   final String id;
   final String name;
   final String username;
   final String phone;
 
-  /// A bundled asset path or an https URL.
+  /// A bundled asset path or a URL. Empty when there is no picture.
   final String avatar;
   final String about;
   final bool isOnline;
@@ -27,6 +37,12 @@ class UserModel {
 
   /// A photo picked on this device that has not been uploaded anywhere.
   final Uint8List? avatarBytes;
+
+  /// Where the picture is kept in Supabase Storage.
+  final String? avatarPath;
+
+  /// Setup is finished once a person has a name and a username.
+  bool get isComplete => name.isNotEmpty && username.isNotEmpty;
 
   String get firstName => name.split(' ').first;
 
@@ -46,6 +62,7 @@ class UserModel {
     String? phone,
     String? about,
     Uint8List? avatarBytes,
+    bool? isOnline,
   }) => UserModel(
     id: id,
     name: name ?? this.name,
@@ -53,8 +70,9 @@ class UserModel {
     phone: phone ?? this.phone,
     avatar: avatar,
     about: about ?? this.about,
-    isOnline: isOnline,
+    isOnline: isOnline ?? this.isOnline,
     lastSeen: lastSeen,
     avatarBytes: avatarBytes ?? this.avatarBytes,
+    avatarPath: avatarPath,
   );
 }

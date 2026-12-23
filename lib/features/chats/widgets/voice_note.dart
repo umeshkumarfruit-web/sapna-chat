@@ -5,7 +5,7 @@ import '../../../core/helpers/date_labels.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/message_model.dart';
 
-/// Voice note preview. Play moves the waveform only: Phase 1 has no audio.
+/// Voice note preview. Play moves the waveform only: there is no audio yet.
 class VoiceNote extends StatefulWidget {
   const VoiceNote({required this.message, super.key});
 

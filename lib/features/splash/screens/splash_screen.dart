@@ -1,27 +1,27 @@
 import 'dart:async';
 
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_config.dart';
 import '../../../core/extensions/context_extensions.dart';
-import '../../../core/router/app_routes.dart';
+import '../../../core/router/router_gate.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_logo.dart';
 import '../../../shared/widgets/dream_dots.dart';
 
 /// White splash: the bubble pops in, the name rises, the loader starts.
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   static const Duration hold = Duration(milliseconds: 2400);
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -46,7 +46,8 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
     _timer = Timer(SplashScreen.hold, () {
-      if (mounted) context.go(AppRoutes.onboarding);
+      // The router then sends each person to the right screen.
+      if (mounted) ref.read(splashFinishedProvider.notifier).finish();
     });
   }
 

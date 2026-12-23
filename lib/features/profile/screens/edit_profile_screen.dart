@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,11 +6,15 @@ import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/utils/validators.dart';
 import '../../../providers/app_providers.dart';
-import '../../../shared/components/avatar_editor.dart';
+
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/centered_page.dart';
-import '../../../shared/widgets/preview_note.dart';
+import '../../../shared/widgets/form_message.dart';
+import '../../authentication/widgets/submit_state.dart';
+import '../providers/profile_provider.dart';
+import '../widgets/my_avatar_editor.dart';
+import '../widgets/username_field.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -20,16 +23,18 @@ class EditProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
-  final _form = GlobalKey<FormState>();
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen>
+    with SubmitState {
   late final TextEditingController _name;
   late final TextEditingController _username;
   late final TextEditingController _about;
+  late final String _original;
 
   @override
   void initState() {
     super.initState();
     final user = ref.read(currentUserProvider);
+    _original = user.username;
     _name = TextEditingController(text: user.name);
     _username = TextEditingController(text: user.username);
     _about = TextEditingController(text: user.about);
@@ -43,29 +48,23 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     super.dispose();
   }
 
-  void _save() {
-    if (!(_form.currentState?.validate() ?? false)) return;
-    final user = ref.read(currentUserProvider);
-    ref
-        .read(currentUserProvider.notifier)
-        .update(
-          user.copyWith(
+  Future<void> _save() async {
+    final saved = await submit(
+      () => ref
+          .read(profileProvider.notifier)
+          .save(
             name: _name.text.trim(),
             username: _username.text.trim(),
-            about: _about.text.trim(),
+            bio: _about.text.trim(),
           ),
-        );
-    AppFeedback.show(context, 'Profile updated on this device.');
+    );
+    if (!saved || !mounted) return;
+    AppFeedback.show(context, 'Profile updated.');
     context.canPop() ? context.pop() : context.go(AppRoutes.profile);
   }
 
   @override
   Widget build(BuildContext context) {
-    final me = ref.watch(currentUserProvider);
-    final taken = {
-      for (final user in ref.watch(usersProvider).values)
-        if (user.id != me.id) user.username,
-    };
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(fallback: AppRoutes.profile),
@@ -73,12 +72,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       ),
       body: CenteredPage(
         child: Form(
-          key: _form,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          key: formKey,
+          autovalidateMode: validateMode,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
             children: [
-              const Center(child: AvatarEditor(size: 124)),
+              const Center(child: MyAvatarEditor(size: 124)),
               const SizedBox(height: 28),
               TextFormField(
                 controller: _name,
@@ -90,15 +89,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              TextFormField(
+              UsernameField(
                 controller: _username,
-                validator: (v) => Validators.username(v, taken: taken),
-                autocorrect: false,
-                inputFormatters: [LengthLimitingTextInputFormatter(20)],
-                decoration: const InputDecoration(
-                  labelText: 'Username',
-                  prefixIcon: Icon(Icons.alternate_email_rounded),
-                ),
+                current: _original,
+                onChanged: clearError,
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -114,11 +108,13 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const PreviewNote(
-                'Preview: changes stay in memory and reset when you restart.',
-              ),
+              FormMessage(submitError?.message),
               const SizedBox(height: 20),
-              AppButton(label: 'Save changes', onPressed: _save),
+              AppButton(
+                label: 'Save changes',
+                isLoading: isSubmitting,
+                onPressed: _save,
+              ),
             ],
           ),
         ),

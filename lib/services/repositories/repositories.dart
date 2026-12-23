@@ -3,18 +3,11 @@ import '../../models/chat_model.dart';
 import '../../models/contact_model.dart';
 import '../../models/message_model.dart';
 import '../../models/story_model.dart';
-import '../../models/user_model.dart';
 
 /// Data contracts used by the providers.
 ///
-/// Phase 1 binds these to the mock classes in `services/mock`. A later phase
-/// adds Supabase implementations and overrides the providers in
-/// `providers/app_providers.dart`; no screen has to change.
-abstract interface class UserRepository {
-  Future<UserModel> fetchCurrentUser();
-  Future<List<UserModel>> fetchUsers();
-}
-
+/// Contracts for features still on sample data. A later phase adds Supabase
+/// versions and binds them in `providers/app_providers.dart`.
 abstract interface class ChatRepository {
   Future<ChatSnapshot> fetchChats();
 }

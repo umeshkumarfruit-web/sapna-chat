@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'config/app_config.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/presence/providers/presence_provider.dart';
 import 'providers/app_providers.dart';
 
 class SapnaChatApp extends ConsumerWidget {
@@ -12,6 +13,8 @@ class SapnaChatApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Presence runs for the whole session, not just on one screen.
+    ref.listen(presenceProvider, (_, _) {});
     return MaterialApp.router(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,

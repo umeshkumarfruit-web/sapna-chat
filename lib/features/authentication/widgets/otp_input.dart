@@ -30,6 +30,13 @@ class _OtpInputState extends State<OtpInput> {
   final _focus = FocusNode();
 
   @override
+  void didUpdateWidget(OtpInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Ready for the next try without another tap.
+    if (widget.hasError && !oldWidget.hasError) _focus.requestFocus();
+  }
+
+  @override
   void dispose() {
     _focus.dispose();
     super.dispose();

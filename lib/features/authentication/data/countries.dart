@@ -14,6 +14,16 @@ class Country {
   String get flag =>
       String.fromCharCodes(iso.codeUnits.map((c) => c - 0x41 + 0x1F1E6));
 
+  /// Digits without the leading zero that people dial at home.
+  String national(String input) {
+    final digits = input.replaceAll(RegExp('[^0-9]'), '');
+    // Italian numbers keep their zero.
+    return iso == 'IT' ? digits : digits.replaceFirst(RegExp('^0+'), '');
+  }
+
+  /// The number in the international form that Supabase needs.
+  String international(String input) => '+$dialCode${national(input)}';
+
   bool matches(String query) {
     final q = query.trim().toLowerCase();
     return name.toLowerCase().contains(q) ||

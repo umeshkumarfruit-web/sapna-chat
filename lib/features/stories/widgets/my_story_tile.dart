@@ -8,6 +8,7 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/story_model.dart';
 import '../../../providers/app_providers.dart';
+import '../../../services/mock/sample_users.dart';
 import '../../../shared/widgets/app_avatar.dart';
 import '../../../shared/widgets/story_ring.dart';
 import 'story_row.dart';
@@ -66,7 +67,7 @@ class MyStoryTile extends ConsumerWidget {
         onPressed: () => context.push(AppRoutes.storyCreate),
       ),
       onTap: () => context.push(
-        hasStory ? AppRoutes.story(me.id) : AppRoutes.storyCreate,
+        hasStory ? AppRoutes.story(SampleUsers.meId) : AppRoutes.storyCreate,
       ),
     );
   }

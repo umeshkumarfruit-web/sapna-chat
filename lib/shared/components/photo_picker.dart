@@ -9,30 +9,51 @@ import '../../providers/app_providers.dart';
 import '../../services/media_service.dart';
 import 'action_sheet.dart';
 
-/// Asks for camera or gallery, then returns the chosen photo.
+enum _PhotoChoice { camera, gallery, remove }
+
+/// Asks for camera or gallery, then returns the chosen photo. With [onRemoved]
+/// it also offers to remove the current one.
 Future<Uint8List?> choosePhoto(
   BuildContext context,
   WidgetRef ref, {
   String title = 'Add a photo',
+  VoidCallback? onRemoved,
 }) async {
-  final source = await showActionSheet<ImageSource>(
+  final choice = await showActionSheet<_PhotoChoice>(
     context,
     title: title,
-    actions: const [
-      SheetAction(
+    actions: [
+      const SheetAction(
         icon: Icons.photo_camera_outlined,
         label: 'Take a photo',
-        value: ImageSource.camera,
+        value: _PhotoChoice.camera,
       ),
-      SheetAction(
+      const SheetAction(
         icon: Icons.photo_library_outlined,
         label: 'Choose from gallery',
-        value: ImageSource.gallery,
+        value: _PhotoChoice.gallery,
       ),
+      if (onRemoved != null)
+        const SheetAction(
+          icon: Icons.delete_outline_rounded,
+          label: 'Remove photo',
+          value: _PhotoChoice.remove,
+          isDestructive: true,
+        ),
     ],
   );
-  if (source == null || !context.mounted) return null;
-  return pickPhoto(context, ref, source);
+  if (!context.mounted) return null;
+  switch (choice) {
+    case _PhotoChoice.camera:
+      return pickPhoto(context, ref, ImageSource.camera);
+    case _PhotoChoice.gallery:
+      return pickPhoto(context, ref, ImageSource.gallery);
+    case _PhotoChoice.remove:
+      onRemoved?.call();
+      return null;
+    case null:
+      return null;
+  }
 }
 
 /// Opens [source] directly and explains any failure.

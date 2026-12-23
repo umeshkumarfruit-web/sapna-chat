@@ -3,27 +3,34 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_config.dart';
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../providers/app_providers.dart';
 import '../../../shared/components/settings_group.dart';
 import '../../../shared/widgets/app_avatar.dart';
+import '../../authentication/providers/sign_out_provider.dart';
 import '../controllers/settings_controller.dart';
 import '../widgets/settings_page.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _logout(BuildContext context) async {
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final ok = await AppFeedback.confirm(
       context,
       title: 'Log out?',
-      message: 'You go back to the login screen. Sample data stays as it is.',
+      message: 'You need a new code to log in again on this device.',
       action: 'Log out',
       destructive: true,
     );
-    if (ok && context.mounted) context.go(AppRoutes.login);
+    if (!ok) return;
+    try {
+      await ref.read(signOutProvider)();
+    } on AppException catch (error) {
+      if (context.mounted) AppFeedback.show(context, error.message);
+    }
   }
 
   @override
@@ -153,7 +160,7 @@ class SettingsScreen extends ConsumerWidget {
               icon: Icons.logout_rounded,
               title: 'Log out',
               isDestructive: true,
-              onTap: () => _logout(context),
+              onTap: () => _logout(context, ref),
             ),
             SettingsTile(
               icon: Icons.delete_forever_outlined,

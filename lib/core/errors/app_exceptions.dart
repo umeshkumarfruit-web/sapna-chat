@@ -1,0 +1,163 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Everything that can go wrong, with the sentence a person sees.
+enum AppErrorType {
+  network('You seem to be offline. Check your connection and try again.'),
+  unavailable('Sapna Chat cannot be reached right now. Try again shortly.'),
+  rateLimited('Too many attempts. Wait a minute, then try again.'),
+  invalidPhone('That mobile number is not valid. Check it and try again.'),
+  accountNotFound('No account uses this number yet. Create one first.'),
+  smsFailed('The code could not be sent. Try again in a few minutes.'),
+  signInDisabled('Signing in by phone is switched off right now.'),
+  otpInvalid('That code is not right, or it has expired.'),
+  otpExpired('That code has expired. Ask for a new one.'),
+  accountBlocked('This account cannot sign in.'),
+  sessionExpired('Your session ended. Log in again.'),
+  unauthorized('You do not have permission to do that.'),
+  usernameTaken('That username is taken. Try another one.'),
+  usernameReserved('That username is reserved. Try another one.'),
+  usernameInvalid('Use 3 to 30 letters, numbers or underscores.'),
+  profileInvalid('Some details are not valid. Check them and try again.'),
+  imageInvalid('Choose a JPG, PNG or WebP photo.'),
+  imageTooLarge('That photo is over 5 MB. Choose a smaller one.'),
+  uploadFailed('The photo could not be uploaded. Try again.'),
+  requestExists('You have already asked to delete this account.'),
+  database('Your changes could not be saved. Try again.'),
+  unknown('Something went wrong. Try again.');
+
+  const AppErrorType(this.message);
+  final String message;
+}
+
+/// The only exception type that repositories throw. It never carries server
+/// text, so nothing internal can reach the screen.
+@immutable
+class AppException implements Exception {
+  const AppException(this.type);
+
+  /// Translates any library or network error.
+  factory AppException.from(Object error) {
+    final type = switch (error) {
+      AppException(:final type) => type,
+      TimeoutException() || http.ClientException() => AppErrorType.network,
+      AuthException() => _auth(error),
+      PostgrestException() => _database(error),
+      StorageException() => _storage(error),
+      _ when error.toString().contains('SocketException') =>
+        AppErrorType.network,
+      _ => AppErrorType.unknown,
+    };
+    if (kDebugMode && type == AppErrorType.unknown) {
+      debugPrint('Unmapped error: ${error.runtimeType}');
+    }
+    return AppException(type);
+  }
+
+  final AppErrorType type;
+
+  String get message => type.message;
+
+  static AppErrorType _auth(AuthException error) {
+    if (error is AuthRetryableFetchException) {
+      // No status code means that no answer arrived at all.
+      return error.statusCode == null || error.statusCode == '0'
+          ? AppErrorType.network
+          : AppErrorType.unavailable;
+    }
+    if (error is AuthSessionMissingException) {
+      return AppErrorType.sessionExpired;
+    }
+    final byCode = switch (error.code) {
+      'otp_expired' || 'invalid_credentials' => AppErrorType.otpInvalid,
+      'otp_disabled' => AppErrorType.accountNotFound,
+      'over_sms_send_rate_limit' ||
+      'over_request_rate_limit' => AppErrorType.rateLimited,
+      'sms_send_failed' ||
+      'hook_timeout' ||
+      'hook_timeout_after_retry' ||
+      'hook_payload_invalid_content_type' => AppErrorType.smsFailed,
+      'phone_provider_disabled' ||
+      'signup_disabled' => AppErrorType.signInDisabled,
+      'user_banned' => AppErrorType.accountBlocked,
+      'validation_failed' => AppErrorType.invalidPhone,
+      'session_expired' ||
+      'session_not_found' ||
+      'refresh_token_not_found' ||
+      'refresh_token_already_used' ||
+      'bad_jwt' => AppErrorType.sessionExpired,
+      _ => null,
+    };
+    if (byCode != null) return byCode;
+    return switch (int.tryParse(error.statusCode ?? '')) {
+      429 => AppErrorType.rateLimited,
+      401 => AppErrorType.sessionExpired,
+      403 => AppErrorType.unauthorized,
+      final int code when code >= 500 => AppErrorType.unavailable,
+      _ => AppErrorType.unknown,
+    };
+  }
+
+  static AppErrorType _database(PostgrestException error) {
+    // Codes raised by our own functions travel in the message.
+    final raised = switch (error.message) {
+      'username_taken' => AppErrorType.usernameTaken,
+      'username_reserved' => AppErrorType.usernameReserved,
+      'username_invalid' || 'username_required' => AppErrorType.usernameInvalid,
+      'display_name_invalid' => AppErrorType.profileInvalid,
+      'profile_missing' || 'not_authenticated' => AppErrorType.sessionExpired,
+      _ => null,
+    };
+    if (raised != null) return raised;
+    return switch (error.code) {
+      '23505' => AppErrorType.requestExists,
+      '23514' || '22001' || '23502' => AppErrorType.profileInvalid,
+      '42501' => AppErrorType.unauthorized,
+      'PGRST301' ||
+      'PGRST302' ||
+      'PGRST303' ||
+      '401' => AppErrorType.sessionExpired,
+      'PGRST000' ||
+      'PGRST001' ||
+      'PGRST002' ||
+      'PGRST003' ||
+      '502' ||
+      '503' ||
+      '504' => AppErrorType.unavailable,
+      _ => AppErrorType.database,
+    };
+  }
+
+  static AppErrorType _storage(StorageException error) =>
+      switch (error.statusCode) {
+        '413' => AppErrorType.imageTooLarge,
+        '415' => AppErrorType.imageInvalid,
+        '401' => AppErrorType.sessionExpired,
+        '403' => AppErrorType.unauthorized,
+        _ => AppErrorType.uploadFailed,
+      };
+
+  @override
+  bool operator ==(Object other) => other is AppException && other.type == type;
+
+  @override
+  int get hashCode => type.hashCode;
+
+  @override
+  String toString() => 'AppException(${type.name})';
+}
+
+/// Runs a backend call with a time limit and translates whatever it throws.
+Future<T> guardRequest<T>(
+  Future<T> Function() request, {
+  Duration timeout = const Duration(seconds: 20),
+}) async {
+  try {
+    return await request().timeout(timeout);
+  } on Object catch (error) {
+    throw AppException.from(error);
+  }
+}

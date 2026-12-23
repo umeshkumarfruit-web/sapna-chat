@@ -34,7 +34,7 @@ class AccountScreen extends ConsumerWidget {
             SettingsTile(
               icon: Icons.phone_outlined,
               title: user.phone,
-              subtitle: 'Mobile number',
+              subtitle: 'Mobile number, only you can see it',
               onTap: () =>
                   AppFeedback.comingLater(context, 'Changing your number'),
             ),
@@ -44,15 +44,9 @@ class AccountScreen extends ConsumerWidget {
           title: 'Security',
           children: [
             SettingsTile(
-              icon: Icons.lock_outline_rounded,
-              title: 'Change password',
-              onTap: () =>
-                  AppFeedback.comingLater(context, 'Changing your password'),
-            ),
-            SettingsTile(
               icon: Icons.devices_rounded,
               title: 'Signed-in devices',
-              subtitle: 'Only this device in the preview',
+              subtitle: 'Arrives in a later phase',
               onTap: () =>
                   AppFeedback.comingLater(context, 'Device management'),
             ),

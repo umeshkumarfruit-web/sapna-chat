@@ -1,17 +1,17 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_dimens.dart';
-import '../../../core/router/app_routes.dart';
 import '../../../core/utils/validators.dart';
-import '../../../providers/app_providers.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/preview_note.dart';
+import '../../../shared/widgets/form_message.dart';
+import '../../profile/providers/profile_provider.dart';
+import '../../profile/widgets/username_field.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/submit_state.dart';
 
+/// Second setup step. Saving here completes the profile, and the router then
+/// opens the chats.
 class UsernameScreen extends ConsumerStatefulWidget {
   const UsernameScreen({super.key});
 
@@ -23,26 +23,20 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen>
     with SubmitState {
   final _username = TextEditingController();
 
-  Set<String> get _taken => {
-    for (final user in ref.read(usersProvider).values) user.username,
-  };
-
+  /// Ideas from the name. Tapping one checks it like any typed name.
   List<String> get _suggestions {
-    final parts = ref
-        .read(currentUserProvider)
-        .name
+    final parts = (ref.read(profileDraftProvider)?.name ?? '')
         .toLowerCase()
         .replaceAll(RegExp('[^a-z ]'), '')
         .split(' ')
-        .where((p) => p.isNotEmpty)
+        .where((part) => part.isNotEmpty)
         .toList();
     if (parts.isEmpty) return const [];
-    final joined = parts.join('.');
     return {
-      joined,
+      parts.join('_'),
       '${parts.first}_${DateTime.now().year}',
-      'hey.${parts.first}',
-    }.where((s) => Validators.username(s, taken: _taken) == null).toList();
+      'hey_${parts.first}',
+    }.where((name) => Validators.username(name) == null).toList();
   }
 
   @override
@@ -51,13 +45,20 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen>
     super.dispose();
   }
 
-  void _finish() => submit(() {
-    final user = ref.read(currentUserProvider);
-    ref
-        .read(currentUserProvider.notifier)
-        .update(user.copyWith(username: _username.text.trim()));
-    context.go(AppRoutes.chats);
-  });
+  void _finish() {
+    final draft = ref.read(profileDraftProvider);
+    if (draft == null) return;
+    submit(
+      () => ref
+          .read(profileProvider.notifier)
+          .complete(
+            name: draft.name,
+            username: _username.text.trim(),
+            bio: draft.bio,
+            avatarPath: draft.avatarPath,
+          ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AuthScaffold(
@@ -67,22 +68,11 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen>
       Form(
         key: formKey,
         autovalidateMode: validateMode,
-        child: TextFormField(
+        child: UsernameField(
           controller: _username,
           autofocus: true,
-          autocorrect: false,
-          validator: (v) => Validators.username(v, taken: _taken),
-          inputFormatters: [
-            TextInputFormatter.withFunction(
-              (_, next) => next.copyWith(text: next.text.toLowerCase()),
-            ),
-            LengthLimitingTextInputFormatter(20),
-          ],
-          onFieldSubmitted: (_) => _finish(),
-          decoration: const InputDecoration(
-            labelText: 'Username',
-            prefixIcon: Icon(Icons.alternate_email_rounded),
-          ),
+          onChanged: clearError,
+          onSubmitted: _finish,
         ),
       ),
       const SizedBox(height: AppSpace.md),
@@ -100,11 +90,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen>
             ),
         ],
       ),
-      const SizedBox(height: AppSpace.lg),
-      const PreviewNote(
-        'Preview: this checks the sample contacts only. Real availability '
-        'needs the backend.',
-      ),
+      FormMessage(submitError?.message),
       const SizedBox(height: AppSpace.xl),
       AppButton(
         label: 'Start chatting',

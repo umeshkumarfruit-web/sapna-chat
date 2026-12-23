@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
+import '../../presence/widgets/connection_banner.dart';
 import '../widgets/app_bottom_bar.dart';
 import '../widgets/app_sidebar.dart';
 
@@ -26,7 +27,14 @@ class HomeShell extends ConsumerWidget {
         children: [
           if (!compact)
             AppSidebar(currentIndex: shell.currentIndex, onSelected: _select),
-          Expanded(child: shell),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(child: shell),
+                const ConnectionBanner(),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: compact && !hasOpenChat

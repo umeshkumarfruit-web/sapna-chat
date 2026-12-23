@@ -5,6 +5,8 @@ import '../../../shared/components/choice_sheet.dart';
 import '../../../shared/components/settings_group.dart';
 import '../../../shared/widgets/preview_note.dart';
 import '../controllers/settings_controller.dart';
+import '../providers/user_settings_provider.dart';
+import '../widgets/save_setting.dart';
 import '../widgets/settings_page.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -14,9 +16,26 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
+    final account = ref.watch(userSettingsProvider);
+    final isOn = account.value?.notificationsEnabled ?? true;
     return SettingsPage(
       title: 'Notifications',
       children: [
+        SettingsGroup(
+          children: [
+            SettingsSwitch(
+              icon: Icons.notifications_active_outlined,
+              title: 'Allow notifications',
+              subtitle: 'Saved to your account',
+              value: isOn,
+              onChanged: (value) => saveSetting(
+                context,
+                ref,
+                (s) => s.copyWith(notificationsEnabled: value),
+              ),
+            ),
+          ],
+        ),
         SettingsGroup(
           title: 'Notify me about',
           children: [
@@ -74,7 +93,8 @@ class NotificationsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         const PreviewNote(
-          'Preview: no notifications or sounds are sent in this phase.',
+          'Notifications start in a later phase. The choices below the first '
+          'one stay on this device for now.',
         ),
       ],
     );

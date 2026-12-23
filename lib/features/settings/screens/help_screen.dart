@@ -23,12 +23,13 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'Why does nobody answer?',
-      'This is the Phase 1 preview. It runs on sample data and is not connected '
-          'to other people yet.',
+      'Your account is real, but chats, stories, calls and contacts still show '
+          'sample data. They connect to other people in later phases.',
     ),
     (
       'Where did my changes go?',
-      'Changes stay in memory. Restarting the app brings back the sample data.',
+      'Your profile, photo and settings are saved to your account. Changes in '
+          'sample chats and stories disappear when you restart.',
     ),
   ];
 
