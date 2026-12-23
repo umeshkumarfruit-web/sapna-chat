@@ -63,7 +63,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen>
   @override
   Widget build(BuildContext context) => AuthScaffold(
     title: 'Choose a username',
-    message: 'People can find you by it without knowing your number.',
+    message: 'People can find you by it without knowing your contact details.',
     children: [
       Form(
         key: formKey,

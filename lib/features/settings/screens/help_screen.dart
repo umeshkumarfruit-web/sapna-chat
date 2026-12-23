@@ -28,9 +28,8 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'How do I add a friend?',
-      'Open Contacts, choose Find people and search for their username, name '
-          'or mobile number. A number works only if its owner allows it under '
-          'Settings, Privacy.',
+      'Open Contacts, choose Find people and search for their username '
+          'or name.',
     ),
     (
       'What happens when I block someone?',

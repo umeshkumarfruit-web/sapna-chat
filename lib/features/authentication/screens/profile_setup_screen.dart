@@ -124,7 +124,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen>
       const SizedBox(height: 6),
       TextButton(
         onPressed: isSubmitting ? null : ref.read(signOutProvider),
-        child: const Text('Use a different number'),
+        child: const Text('Use a different account'),
       ),
     ],
   );

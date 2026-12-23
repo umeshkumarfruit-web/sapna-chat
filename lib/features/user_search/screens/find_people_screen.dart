@@ -55,7 +55,9 @@ class _FindPeopleScreenState extends ConsumerState<FindPeopleScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: SearchField(
-              hint: 'Username, name or mobile number',
+              hint: ref.watch(phoneLoginProvider)
+                  ? 'Username, name or mobile number'
+                  : 'Username or name',
               focusNode: _focus,
               onChanged: ref.read(userSearchProvider.notifier).setQuery,
             ),
@@ -98,12 +100,13 @@ class _FindPeopleScreenState extends ConsumerState<FindPeopleScreen> {
     }
     if (search.query.replaceFirst('@', '').length <
         UserSearchController.minLength) {
-      return const EmptyState(
-        key: ValueKey('start'),
+      return EmptyState(
+        key: const ValueKey('start'),
         title: 'Who are you looking for?',
         message:
-            'Type at least 2 letters of a username or name. A mobile number '
-            'works when its owner allows it.',
+            'Type at least 2 letters of a username or name.'
+            '${ref.watch(phoneLoginProvider) ? ' A mobile number works when '
+                      'its owner allows it.' : ''}',
       );
     }
     if (search.people.isEmpty && search.error != null) {
