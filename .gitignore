@@ -20,3 +20,6 @@ android/key.properties
 # Supabase CLI
 supabase/.temp/
 supabase/.branches/
+
+# Google OAuth client files hold a secret
+client_secret*.json
