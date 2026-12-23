@@ -7,3 +7,16 @@ coverage/
 *.iml
 .vscode/
 .DS_Store
+
+# Keys and secrets
+.env
+.env.*
+!.env.example
+supabase/.env*
+*.jks
+*.keystore
+android/key.properties
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/
