@@ -1,6 +1,6 @@
 # Storage setup
 
-Migration 009 creates everything. There is nothing to click.
+Migrations 009 and 019 create everything. There is nothing to click.
 
 | Setting | Value |
 |---|---|
@@ -9,7 +9,7 @@ Migration 009 creates everything. There is nothing to click.
 | Types | JPG, PNG, WebP |
 | Path | `<user id>/<unique name>.jpg` |
 
-**Public read** means that anyone with a picture's address can open it. Do not put private files in this bucket. Private media in later phases needs its own private bucket.
+**Public read** means that anyone with a picture's address can open it. Do not put private files in this bucket. Chat files have their own private bucket.
 
 ## Rules
 
@@ -26,3 +26,16 @@ The app checks size and type first, from the file's real first bytes, so a renam
 If step 2 fails, the new file is deleted. If step 3 fails, one unused file stays behind.
 
 "Nobody" for profile photos hides the picture's address from others. Someone who saved the address earlier can still open it until the picture is replaced or removed.
+
+## Chat files
+
+| Setting | Value |
+|---|---|
+| Bucket | `chat-media`, private |
+| Largest file | 25 MB |
+| Types | JPG, PNG, WebP, MP4, WebM, MOV, voice messages, PDF, Office files, TXT, CSV, ZIP |
+| Path | `<conversation id>/<uploader id>/<message id>.<ext>` |
+
+Files open only through signed links that last 15 minutes. Forwarding a message points to the same file instead of copying it.
+
+**Cleaning.** Uploads that never became a message, and files whose messages were deleted, stay until a server job removes them. Once a day, call `list_abandoned_chat_media()` with the `service_role` key and delete the paths through the Storage API. Do not delete rows from `storage.objects` with SQL: the files would stay.

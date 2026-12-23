@@ -3,19 +3,11 @@ import '../../models/call_model.dart';
 import '../../models/story_model.dart';
 import '../repositories/repositories.dart';
 import 'sample_calls.dart';
-import 'sample_chats.dart';
 import 'sample_stories.dart';
 
 /// Answers after a short delay so loading states can be seen.
 Future<T> _reply<T>(T Function() build) =>
     Future<T>.delayed(AppConfig.mockLatency, build);
-
-class MockChatRepository implements ChatRepository {
-  const MockChatRepository();
-
-  @override
-  Future<ChatSnapshot> fetchChats() => _reply(SampleChats.build);
-}
 
 class MockStoryRepository implements StoryRepository {
   const MockStoryRepository();

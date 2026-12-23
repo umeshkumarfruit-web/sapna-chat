@@ -14,13 +14,13 @@ import 'helpers/test_app.dart';
 
 /// Each location with a text that must be on it.
 final Map<String, String> _routes = {
-  AppRoutes.chats: 'Ananya Iyer',
-  AppRoutes.chat('ananya'): 'Perfect, you only missed Zoya.',
-  AppRoutes.chat('trek'): 'Two pairs of socks. Trust me.',
+  AppRoutes.chats: 'Naina Rao',
+  AppRoutes.chat('c-naina'): 'Window seats, both of them',
+  AppRoutes.chat('c-omar'): 'You can only write to friends.',
   AppRoutes.updates: 'My story',
   AppRoutes.calls: 'Outgoing',
   AppRoutes.contacts: 'My contacts',
-  AppRoutes.archived: 'Dev Patel',
+  AppRoutes.archived: 'Leela Menon',
   AppRoutes.findPeople: 'Who are you looking for?',
   AppRoutes.user('tara'): 'Tara Joshi',
   AppRoutes.user('p-naina'): 'Remove friend',
@@ -51,7 +51,7 @@ final Map<String, String> _routes = {
   AppRoutes.settingsAbout: 'About Sapna Chat',
   AppRoutes.settingsDelete: 'This cannot be undone',
   '/nowhere': 'Page not found',
-  AppRoutes.chat('nobody'): 'Chat not found',
+  AppRoutes.chat('nobody'): AppErrorType.conversationUnavailable.message,
   AppRoutes.user('nobody'): 'Person not found',
 };
 

@@ -4,7 +4,7 @@ import '../../models/user_model.dart';
 /// Invented people for frontend previews. The numbers use a prefix that is not
 /// assigned to Indian mobiles, so they cannot reach a real person.
 abstract final class SampleUsers {
-  /// The signed-in person inside sample chats and stories.
+  /// The signed-in person inside sample stories.
   static const String meId = 'me';
 
   static List<UserModel> others() {

@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/constants/app_dimens.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/date_labels.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../models/message_model.dart';
-import '../../../models/user_model.dart';
-import '../../../services/mock/sample_users.dart';
-import '../../../shared/widgets/app_avatar.dart';
+import '../../message_reactions/widgets/reaction_row.dart';
 import 'message_content.dart';
 import 'message_status_icon.dart';
 import 'reply_quote.dart';
@@ -15,14 +15,16 @@ import 'reply_quote.dart';
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
     required this.message,
+    required this.status,
     required this.isMine,
     required this.startsGroup,
     required this.onActions,
-    required this.onReact,
-    this.sender,
-    this.senderName,
+    required this.onReactions,
+    this.isHighlighted = false,
+    this.onTap,
     this.reply,
     this.replyName,
+    this.onReplyTap,
     super.key,
   });
 
@@ -30,23 +32,38 @@ class MessageBubble extends StatelessWidget {
   final bool isMine;
   final bool startsGroup;
   final VoidCallback onActions;
-  final ValueChanged<String> onReact;
+  final MessageStatus status;
 
-  /// Set in group chats, where received messages show who wrote them.
-  final UserModel? sender;
-  final String? senderName;
-  final MessageModel? reply;
+  /// Shows who reacted.
+  final VoidCallback onReactions;
+
+  /// Marked for a moment after a search or a tapped quote led here.
+  final bool isHighlighted;
+  final VoidCallback? onTap;
+  final ReplyPreview? reply;
   final String? replyName;
+  final VoidCallback? onReplyTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     const round = Radius.circular(20);
     const tight = Radius.circular(6);
-    final isImage = message.type == MessageType.image && !message.isDeleted;
+    final isImage =
+        !message.isDeleted &&
+        (message.type == MessageType.image ||
+            message.type == MessageType.video);
 
     final bubble = Material(
-      color: isMine ? palette.sentBubble : palette.receivedBubble,
+      color: isHighlighted
+          ? Color.alphaBlend(
+              AppColors.primary.withValues(alpha: 0.28),
+              palette.receivedBubble,
+            )
+          : isMine
+          ? palette.sentBubble
+          : palette.receivedBubble,
+      animationDuration: AppMotion.medium,
       shape: RoundedRectangleBorder(
         side: isMine ? BorderSide.none : BorderSide(color: palette.divider),
         borderRadius: BorderRadius.only(
@@ -58,6 +75,7 @@ class MessageBubble extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        onTap: onTap,
         onLongPress: onActions,
         onSecondaryTap: onActions,
         child: Padding(
@@ -68,27 +86,13 @@ class MessageBubble extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (senderName != null)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      isImage ? 8 : 0,
-                      isImage ? 4 : 0,
-                      0,
-                      4,
-                    ),
-                    child: Text(
-                      senderName!,
-                      style: context.text.labelMedium?.copyWith(
-                        color: palette.accentText,
-                      ),
-                    ),
-                  ),
                 if (message.isForwarded && !message.isDeleted)
                   const _ForwardedLabel(),
                 if (reply != null && !message.isDeleted)
                   ReplyQuote(
                     name: replyName ?? 'Unknown',
-                    message: reply!,
+                    reply: reply!,
+                    onTap: onReplyTap,
                     margin: const EdgeInsets.only(bottom: 7),
                   ),
                 MessageContent(message: message, isMine: isMine),
@@ -101,7 +105,10 @@ class MessageBubble extends StatelessWidget {
                       isImage ? 7 : 0,
                       isImage ? 3 : 0,
                     ),
-                    child: _Meta(message: message, isMine: isMine),
+                    child: _Meta(
+                      message: message,
+                      status: isMine ? status : null,
+                    ),
                   ),
                 ),
               ],
@@ -118,20 +125,6 @@ class MessageBubble extends StatelessWidget {
             : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (sender != null)
-            SizedBox(
-              width: 38,
-              child: startsGroup
-                  ? Align(
-                      alignment: Alignment.topLeft,
-                      child: AppAvatar.user(
-                        sender!,
-                        size: 30,
-                        showStatus: false,
-                      ),
-                    )
-                  : null,
-            ),
           ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: math.min(constraints.maxWidth * 0.78, 460),
@@ -148,9 +141,9 @@ class MessageBubble extends StatelessWidget {
                         offset: const Offset(0, -5),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: _Reactions(
+                          child: ReactionRow(
                             reactions: message.reactions,
-                            onTap: onReact,
+                            onTap: onReactions,
                           ),
                         ),
                       ),
@@ -164,10 +157,12 @@ class MessageBubble extends StatelessWidget {
 }
 
 class _Meta extends StatelessWidget {
-  const _Meta({required this.message, required this.isMine});
+  const _Meta({required this.message, this.status});
 
   final MessageModel message;
-  final bool isMine;
+
+  /// Set for my own messages.
+  final MessageStatus? status;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -183,7 +178,8 @@ class _Meta extends StatelessWidget {
           color: context.palette.textPrimary.withValues(alpha: 0.66),
         ),
       ),
-      if (isMine && !message.isDeleted) MessageStatusIcon(message.status),
+      if (status case final status? when !message.isDeleted)
+        MessageStatusIcon(status),
     ],
   );
 }
@@ -207,49 +203,4 @@ class _ForwardedLabel extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _Reactions extends StatelessWidget {
-  const _Reactions({required this.reactions, required this.onTap});
-
-  final Map<String, String> reactions;
-  final ValueChanged<String> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final counts = <String, int>{};
-    for (final emoji in reactions.values) {
-      counts[emoji] = (counts[emoji] ?? 0) + 1;
-    }
-    final mine = reactions[SampleUsers.meId];
-    return Wrap(
-      spacing: 4,
-      children: [
-        for (final MapEntry(key: emoji, value: count) in counts.entries)
-          Material(
-            color: emoji == mine
-                ? context.palette.tint
-                : context.palette.surface,
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: emoji == mine
-                    ? context.colors.secondary
-                    : context.palette.divider,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onTap(emoji),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  count > 1 ? '$emoji $count' : emoji,
-                  style: context.text.labelMedium?.copyWith(height: 1.15),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
 }

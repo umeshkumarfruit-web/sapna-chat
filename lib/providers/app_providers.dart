@@ -16,12 +16,9 @@ import '../services/mock/mock_repositories.dart';
 import '../services/mock/sample_users.dart';
 import '../services/repositories/repositories.dart';
 
-// Sample data for features that later phases connect: chats, stories and
-// calls. Accounts, settings and contacts are real; their repositories live in
-// each feature's `data` folder.
-final chatRepositoryProvider = Provider<ChatRepository>(
-  (ref) => const MockChatRepository(),
-);
+// Sample data for features that later phases connect: stories and calls.
+// Everything else is real; those repositories live in each feature's `data`
+// folder.
 final storyRepositoryProvider = Provider<StoryRepository>(
   (ref) => const MockStoryRepository(),
 );

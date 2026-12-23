@@ -32,6 +32,8 @@ class UserSettingsModel {
     this.photo = Audience.everyone,
     this.readReceipts = true,
     this.phoneDiscoverable = false,
+    this.keepArchived = true,
+    this.notificationPreview = true,
   });
 
   factory UserSettingsModel.fromRow(Map<String, dynamic> row) =>
@@ -42,6 +44,8 @@ class UserSettingsModel {
         photo: Audience.parse(row['profile_photo_visibility']),
         readReceipts: row['read_receipts_enabled'] == true,
         phoneDiscoverable: row['phone_discoverable'] == true,
+        keepArchived: row['keep_archived'] == true,
+        notificationPreview: row['notification_preview'] == true,
       );
 
   final ThemeChoice theme;
@@ -53,6 +57,12 @@ class UserSettingsModel {
   /// Lets people who know the whole mobile number find this account.
   final bool phoneDiscoverable;
 
+  /// Archived chats stay archived when a message arrives.
+  final bool keepArchived;
+
+  /// Notifications show the words of a message.
+  final bool notificationPreview;
+
   Map<String, Object> toRow() => {
     'theme': theme.name,
     'notification_enabled': notificationsEnabled,
@@ -60,6 +70,8 @@ class UserSettingsModel {
     'profile_photo_visibility': photo.name,
     'read_receipts_enabled': readReceipts,
     'phone_discoverable': phoneDiscoverable,
+    'keep_archived': keepArchived,
+    'notification_preview': notificationPreview,
   };
 
   UserSettingsModel copyWith({
@@ -69,6 +81,8 @@ class UserSettingsModel {
     Audience? photo,
     bool? readReceipts,
     bool? phoneDiscoverable,
+    bool? keepArchived,
+    bool? notificationPreview,
   }) => UserSettingsModel(
     theme: theme ?? this.theme,
     notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
@@ -76,5 +90,7 @@ class UserSettingsModel {
     photo: photo ?? this.photo,
     readReceipts: readReceipts ?? this.readReceipts,
     phoneDiscoverable: phoneDiscoverable ?? this.phoneDiscoverable,
+    keepArchived: keepArchived ?? this.keepArchived,
+    notificationPreview: notificationPreview ?? this.notificationPreview,
   );
 }

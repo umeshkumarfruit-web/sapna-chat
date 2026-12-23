@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
 import '../../../models/message_model.dart';
-import '../../../services/mock/sample_users.dart';
 import '../../../shared/components/action_sheet.dart';
 import '../../../shared/widgets/pressable.dart';
 
@@ -11,8 +10,11 @@ enum MessageAction {
   forward,
   copy,
   edit,
+  select,
   deleteForMe,
   deleteForEveryone,
+  retry,
+  discard,
 }
 
 sealed class MessageChoice {
@@ -34,11 +36,12 @@ const List<String> quickReactions = ['❤️', '👍', '😂', '😮', '😢', '
 /// Offers only what applies to [message].
 Future<MessageChoice?> showMessageActions(
   BuildContext context,
-  MessageModel message,
-) {
-  final isMine = message.senderId == SampleUsers.meId;
+  MessageModel message, {
+  required String me,
+  required bool canWrite,
+}) {
+  final isMine = message.senderId == me;
   final live = !message.isDeleted;
-  final isText = message.type == MessageType.text;
   SheetAction<MessageChoice> action(
     IconData icon,
     String label,
@@ -53,31 +56,49 @@ Future<MessageChoice?> showMessageActions(
 
   return showActionSheet<MessageChoice>(
     context,
-    header: live
-        ? _ReactionRow(selected: message.reactions[SampleUsers.meId])
+    header: live && canWrite && message.isSaved
+        ? _ReactionRow(selected: message.reactions[me])
         : null,
     actions: [
-      if (live) ...[
-        action(Icons.reply_rounded, 'Reply', MessageAction.reply),
-        action(Icons.forward_rounded, 'Forward', MessageAction.forward),
-        if (message.text.isNotEmpty)
-          action(Icons.copy_rounded, 'Copy', MessageAction.copy),
-        if (isMine && isText)
-          action(Icons.edit_outlined, 'Edit', MessageAction.edit),
-      ],
-      action(
-        Icons.delete_outline_rounded,
-        'Delete for me',
-        MessageAction.deleteForMe,
-        destructive: true,
-      ),
-      if (isMine && live)
+      if (message.hasFailed) ...[
+        action(Icons.refresh_rounded, 'Send again', MessageAction.retry),
         action(
-          Icons.delete_sweep_outlined,
-          'Delete for everyone',
-          MessageAction.deleteForEveryone,
+          Icons.delete_outline_rounded,
+          'Discard',
+          MessageAction.discard,
           destructive: true,
         ),
+      ],
+      if (live) ...[
+        if (canWrite && message.isSaved)
+          action(Icons.reply_rounded, 'Reply', MessageAction.reply),
+        if (message.isSaved)
+          action(Icons.forward_rounded, 'Forward', MessageAction.forward),
+        if (message.text.isNotEmpty)
+          action(Icons.copy_rounded, 'Copy', MessageAction.copy),
+        if (isMine && canWrite && message.canEdit)
+          action(Icons.edit_outlined, 'Edit', MessageAction.edit),
+      ],
+      if (message.isSaved) ...[
+        action(
+          Icons.check_circle_outline_rounded,
+          'Select',
+          MessageAction.select,
+        ),
+        action(
+          Icons.delete_outline_rounded,
+          'Delete for me',
+          MessageAction.deleteForMe,
+          destructive: true,
+        ),
+        if (isMine && message.canDeleteForEveryone)
+          action(
+            Icons.delete_sweep_outlined,
+            'Delete for everyone',
+            MessageAction.deleteForEveryone,
+            destructive: true,
+          ),
+      ],
     ],
   );
 }

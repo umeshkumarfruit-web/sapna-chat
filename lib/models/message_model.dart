@@ -1,107 +1,262 @@
 import 'package:flutter/foundation.dart';
 
-enum MessageType { text, image, voice, document }
+enum MessageType {
+  text('text'),
+  image('image'),
+  video('video'),
+  voice('audio'),
+  document('document'),
+  system('system');
 
-enum MessageStatus { sent, delivered, read }
+  const MessageType(this.value);
+
+  /// The name in the database.
+  final String value;
+
+  static MessageType parse(Object? value) => values.firstWhere(
+    (type) => type.value == value,
+    orElse: () => MessageType.system,
+  );
+}
+
+/// How far a message of mine has come. The last three come from the server.
+enum MessageStatus { sending, failed, sent, delivered, read }
+
+/// The file of a message. [bytes] exists only on the device that sends it.
+@immutable
+class MessageMedia {
+  const MessageMedia({
+    required this.path,
+    required this.mimeType,
+    required this.sizeBytes,
+    required this.fileName,
+    this.width,
+    this.height,
+    this.duration,
+    this.waveform = const [],
+    this.bytes,
+  });
+
+  factory MessageMedia.fromJson(Map<String, dynamic> json) => MessageMedia(
+    path: json['path'] as String,
+    mimeType: json['mime_type'] as String,
+    sizeBytes: (json['size_bytes'] as num).toInt(),
+    fileName: json['file_name'] as String,
+    width: json['width'] as int?,
+    height: json['height'] as int?,
+    duration: switch (json['duration_ms']) {
+      final int ms => Duration(milliseconds: ms),
+      _ => null,
+    },
+    waveform: [
+      for (final bar in json['waveform'] as List<dynamic>? ?? const [])
+        (bar as num).toInt(),
+    ],
+  );
+
+  /// Empty until the file is uploaded.
+  final String path;
+  final String mimeType;
+  final int sizeBytes;
+  final String fileName;
+  final int? width;
+  final int? height;
+  final Duration? duration;
+
+  /// Loudness from 0 to 100, for voice notes.
+  final List<int> waveform;
+  final Uint8List? bytes;
+
+  double? get aspectRatio {
+    final w = width, h = height;
+    return w == null || h == null ? null : w / h;
+  }
+
+  String get extension => fileName.contains('.')
+      ? fileName.split('.').last.toLowerCase()
+      : mimeType.split('/').last;
+
+  /// PDF · 1.4 MB
+  String get info {
+    final size = sizeBytes < 1024 * 1024
+        ? '${(sizeBytes / 1024).ceil()} KB'
+        : '${(sizeBytes / 1024 / 1024).toStringAsFixed(1)} MB';
+    return '${extension.toUpperCase()} · $size';
+  }
+}
+
+String _summary(MessageType type, String text, String? fileName) =>
+    switch (type) {
+      MessageType.text => text,
+      MessageType.image => text.isEmpty ? 'Photo' : text,
+      MessageType.video => text.isEmpty ? 'Video' : text,
+      MessageType.voice => 'Voice message',
+      MessageType.document => fileName ?? 'Document',
+      MessageType.system => 'This message needs a newer version of the app',
+    };
+
+/// The message that another one answers, as much of it as a quote shows.
+@immutable
+class ReplyPreview {
+  const ReplyPreview({
+    required this.id,
+    this.senderId = '',
+    this.type = MessageType.text,
+    this.text = '',
+    this.fileName,
+    this.isAvailable = true,
+  });
+
+  ReplyPreview.of(MessageModel message)
+    : id = message.id,
+      senderId = message.senderId,
+      type = message.type,
+      text = message.text,
+      fileName = message.media?.fileName,
+      isAvailable = !message.isDeleted;
+
+  factory ReplyPreview.fromJson(Map<String, dynamic> json) => ReplyPreview(
+    id: json['id'] as String,
+    senderId: json['sender_id'] as String? ?? '',
+    type: MessageType.parse(json['type'] ?? 'text'),
+    text: json['content'] as String? ?? '',
+    fileName: json['file_name'] as String?,
+    isAvailable: json['unavailable'] != true,
+  );
+
+  final String id;
+  final String senderId;
+  final MessageType type;
+  final String text;
+  final String? fileName;
+
+  /// False when the original was deleted.
+  final bool isAvailable;
+
+  String get summary => isAvailable
+      ? _summary(type, text, fileName)
+      : 'This message is no longer available';
+}
 
 @immutable
 class MessageModel {
   const MessageModel({
     required this.id,
+    required this.conversationId,
     required this.senderId,
     required this.sentAt,
     this.type = MessageType.text,
     this.text = '',
-    this.status = MessageStatus.sent,
-    this.replyToId,
+    this.seq = 0,
+    this.version = 0,
+    this.media,
+    this.reply,
     this.reactions = const {},
     this.isEdited = false,
     this.isDeleted = false,
     this.isForwarded = false,
-    this.imageAsset,
-    this.imageBytes,
-    this.voiceLength = Duration.zero,
-    this.fileName = '',
-    this.fileInfo = '',
+    this.hasFailed = false,
+    this.failure,
   });
 
+  factory MessageModel.fromJson(Map<String, dynamic> json) => MessageModel(
+    id: json['id'] as String,
+    conversationId: json['conversation_id'] as String,
+    senderId: json['sender_id'] as String,
+    sentAt: DateTime.parse(json['created_at'] as String).toLocal(),
+    type: MessageType.parse(json['type']),
+    text: json['content'] as String? ?? '',
+    seq: (json['seq'] as num).toInt(),
+    version: (json['version'] as num).toInt(),
+    media: switch (json['media']) {
+      final Map<String, dynamic> media => MessageMedia.fromJson(media),
+      _ => null,
+    },
+    reply: switch (json['reply']) {
+      final Map<String, dynamic> reply => ReplyPreview.fromJson(reply),
+      _ => null,
+    },
+    reactions: {
+      for (final r in json['reactions'] as List<dynamic>? ?? const [])
+        (r as Map<String, dynamic>)['user_id'] as String: r['emoji'] as String,
+    },
+    isEdited: json['edited_at'] != null,
+    isDeleted: json['deleted'] == true,
+    isForwarded: json['forwarded'] == true,
+  );
+
+  /// Made on the device that writes the message, so a retry is harmless.
   final String id;
+  final String conversationId;
   final String senderId;
   final DateTime sentAt;
   final MessageType type;
 
-  /// The body of a text message, or the caption of an image.
+  /// The body of a text message, or the caption of a photo or video.
   final String text;
-  final MessageStatus status;
-  final String? replyToId;
+
+  /// The place in the conversation. Zero until the server has the message.
+  final int seq;
+
+  /// The conversation's change number when this message last changed.
+  final int version;
+  final MessageMedia? media;
+  final ReplyPreview? reply;
 
   /// User id to the emoji they reacted with.
   final Map<String, String> reactions;
   final bool isEdited;
   final bool isDeleted;
   final bool isForwarded;
-  final String? imageAsset;
-  final Uint8List? imageBytes;
-  final Duration voiceLength;
-  final String fileName;
-  final String fileInfo;
 
-  /// One line that describes the message in chat rows and reply previews.
-  String get summary {
-    if (isDeleted) return 'This message was deleted';
-    return switch (type) {
-      MessageType.text => text,
-      MessageType.image => text.isEmpty ? 'Photo' : text,
-      MessageType.voice => 'Voice message',
-      MessageType.document => fileName,
-    };
-  }
+  /// Sending stopped. [failure] says why.
+  final bool hasFailed;
+  final String? failure;
+
+  bool get isSaved => seq > 0;
+
+  /// One line that describes the message in chat rows and previews.
+  String get summary => isDeleted
+      ? 'This message was deleted'
+      : _summary(type, text, media?.fileName);
+
+  static const Duration editLimit = Duration(minutes: 15);
+  static const Duration deleteLimit = Duration(hours: 24);
+
+  bool get canEdit =>
+      isSaved &&
+      !isDeleted &&
+      !isForwarded &&
+      type != MessageType.voice &&
+      type != MessageType.system &&
+      DateTime.now().difference(sentAt) < editLimit;
+
+  bool get canDeleteForEveryone =>
+      isSaved && !isDeleted && DateTime.now().difference(sentAt) < deleteLimit;
 
   MessageModel copyWith({
-    String? id,
-    String? senderId,
-    DateTime? sentAt,
     String? text,
-    MessageStatus? status,
     Map<String, String>? reactions,
     bool? isEdited,
     bool? isDeleted,
-    bool? isForwarded,
-  }) => MessageModel(
-    id: id ?? this.id,
-    senderId: senderId ?? this.senderId,
-    sentAt: sentAt ?? this.sentAt,
-    type: type,
-    text: text ?? this.text,
-    status: status ?? this.status,
-    replyToId: replyToId,
-    reactions: reactions ?? this.reactions,
-    isEdited: isEdited ?? this.isEdited,
-    isDeleted: isDeleted ?? this.isDeleted,
-    isForwarded: isForwarded ?? this.isForwarded,
-    imageAsset: imageAsset,
-    imageBytes: imageBytes,
-    voiceLength: voiceLength,
-    fileName: fileName,
-    fileInfo: fileInfo,
-  );
-
-  /// A fresh copy for another chat, without replies or reactions.
-  MessageModel forwarded({
-    required String id,
-    required String senderId,
-    required DateTime sentAt,
+    bool? hasFailed,
+    String? failure,
   }) => MessageModel(
     id: id,
+    conversationId: conversationId,
     senderId: senderId,
     sentAt: sentAt,
     type: type,
-    text: text,
-    isForwarded: true,
-    imageAsset: imageAsset,
-    imageBytes: imageBytes,
-    voiceLength: voiceLength,
-    fileName: fileName,
-    fileInfo: fileInfo,
+    text: text ?? this.text,
+    seq: seq,
+    version: version,
+    media: media,
+    reply: reply,
+    reactions: reactions ?? this.reactions,
+    isEdited: isEdited ?? this.isEdited,
+    isDeleted: isDeleted ?? this.isDeleted,
+    isForwarded: isForwarded,
+    hasFailed: hasFailed ?? this.hasFailed,
+    failure: failure,
   );
 }

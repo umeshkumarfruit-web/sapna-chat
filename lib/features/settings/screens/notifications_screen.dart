@@ -34,6 +34,17 @@ class NotificationsScreen extends ConsumerWidget {
                 (s) => s.copyWith(notificationsEnabled: value),
               ),
             ),
+            SettingsSwitch(
+              icon: Icons.short_text_rounded,
+              title: 'Show message preview',
+              subtitle: 'Notifications include the words of a message',
+              value: account.value?.notificationPreview ?? true,
+              onChanged: (value) => saveSetting(
+                context,
+                ref,
+                (s) => s.copyWith(notificationPreview: value),
+              ),
+            ),
           ],
         ),
         SettingsGroup(
@@ -93,8 +104,8 @@ class NotificationsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         const PreviewNote(
-          'Notifications start in a later phase. The choices below the first '
-          'one stay on this device for now.',
+          'Notifications are not switched on for this app yet. The first two '
+          'choices are saved to your account, the others stay on this device.',
         ),
       ],
     );

@@ -25,7 +25,7 @@ enum AppErrorType {
   profileInvalid('Some details are not valid. Check them and try again.'),
   imageInvalid('Choose a JPG, PNG or WebP photo.'),
   imageTooLarge('That photo is over 5 MB. Choose a smaller one.'),
-  uploadFailed('The photo could not be uploaded. Try again.'),
+  uploadFailed('The file could not be uploaded. Try again.'),
   requestExists('You have already asked to delete this account.'),
   friendRequestPending('You have already sent this person a request.'),
   friendRequestReceived(
@@ -36,6 +36,15 @@ enum AppErrorType {
   alreadyFriends('You are already friends.'),
   userUnavailable('This person is not available.'),
   userBlocked('You blocked this person. Unblock them first.'),
+  conversationUnavailable('This conversation is not available.'),
+  messagingUnavailable('You can only write to friends.'),
+  messageUnavailable('This message is no longer available.'),
+  messageInvalid('This message cannot be sent. Shorten it and try again.'),
+  messageLimit('You are sending very fast. Wait a moment.'),
+  editExpired('Messages can be edited for 15 minutes.'),
+  deleteExpired('Messages can be deleted for everyone for 24 hours.'),
+  fileInvalid('This type of file cannot be sent.'),
+  fileTooLarge('Files can be up to 25 MB. Choose a smaller one.'),
   database('Your changes could not be saved. Try again.'),
   unknown('Something went wrong. Try again.');
 
@@ -70,6 +79,10 @@ class AppException implements Exception {
   final AppErrorType type;
 
   String get message => type.message;
+
+  /// Whether the same request may succeed when it is simply made again.
+  bool get isTemporary =>
+      type == AppErrorType.network || type == AppErrorType.unavailable;
 
   static AppErrorType _auth(AuthException error) {
     if (error is AuthRetryableFetchException) {
@@ -126,6 +139,14 @@ class AppException implements Exception {
       'already_friends' => AppErrorType.alreadyFriends,
       'user_unavailable' => AppErrorType.userUnavailable,
       'user_blocked' => AppErrorType.userBlocked,
+      'conversation_unavailable' => AppErrorType.conversationUnavailable,
+      'messaging_unavailable' => AppErrorType.messagingUnavailable,
+      'message_unavailable' => AppErrorType.messageUnavailable,
+      'message_invalid' => AppErrorType.messageInvalid,
+      'message_limit' => AppErrorType.messageLimit,
+      'edit_expired' => AppErrorType.editExpired,
+      'delete_expired' => AppErrorType.deleteExpired,
+      'media_invalid' => AppErrorType.fileInvalid,
       'profile_missing' || 'not_authenticated' => AppErrorType.sessionExpired,
       _ => null,
     };

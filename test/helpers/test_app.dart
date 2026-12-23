@@ -12,8 +12,11 @@ import 'package:sapna_chat/core/router/app_router.dart';
 import 'package:sapna_chat/features/authentication/data/auth_repository.dart';
 import 'package:sapna_chat/features/authentication/providers/auth_provider.dart';
 import 'package:sapna_chat/features/blocked_users/data/blocked_user_repository.dart';
+import 'package:sapna_chat/features/chats/data/chat_repository.dart';
 import 'package:sapna_chat/features/contacts/data/contact_repository.dart';
 import 'package:sapna_chat/features/friend_requests/data/friend_request_repository.dart';
+import 'package:sapna_chat/features/media_sharing/data/chat_media_repository.dart';
+import 'package:sapna_chat/features/messages/data/message_repository.dart';
 import 'package:sapna_chat/features/presence/data/presence_repository.dart';
 import 'package:sapna_chat/features/profile/data/profile_repository.dart';
 import 'package:sapna_chat/features/settings/data/settings_repository.dart';
@@ -22,6 +25,7 @@ import 'package:sapna_chat/providers/app_providers.dart';
 import 'package:sapna_chat/services/media_service.dart';
 import 'package:sapna_chat/services/supabase_service.dart';
 
+import 'fake_chats.dart';
 import 'fake_people.dart';
 import 'fakes.dart';
 
@@ -43,6 +47,12 @@ class FakeMedia extends MediaService {
   FakeMedia(this.photo);
 
   Uint8List photo;
+
+  /// What the pickers for photos, videos and documents return.
+  List<XFile> files = const [];
+
+  @override
+  Future<List<XFile>> pickPhotos() async => files;
 
   @override
   Future<MediaResult> pick(ImageSource source) async =>
@@ -68,6 +78,7 @@ class TestBackend {
   final FakeAuth auth;
   final FakeProfiles profiles;
   final FakePeople people;
+  late final FakeChats chats = FakeChats.sample(people);
   final FakeSettings settings = FakeSettings();
   final FakePresence presence = FakePresence();
   final FakeMedia media = FakeMedia(tinyPng);
@@ -87,6 +98,9 @@ class TestBackend {
       friendRequestRepositoryProvider.overrideWithValue(people.requests('u1')),
       blockedUserRepositoryProvider.overrideWithValue(people.blocks('u1')),
       userSearchRepositoryProvider.overrideWithValue(people.search('u1')),
+      chatRepositoryProvider.overrideWithValue(chats.chats('u1')),
+      messageRepositoryProvider.overrideWithValue(chats.messages('u1')),
+      chatMediaRepositoryProvider.overrideWithValue(chats.media),
     ],
   );
 }

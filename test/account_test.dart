@@ -50,7 +50,7 @@ void main() {
     );
     for (final route in [
       AppRoutes.chats,
-      AppRoutes.chat('kabir'),
+      AppRoutes.chat('c-naina'),
       AppRoutes.profile,
       AppRoutes.profileSetup,
       AppRoutes.otp,

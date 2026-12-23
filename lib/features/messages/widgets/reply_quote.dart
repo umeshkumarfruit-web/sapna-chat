@@ -3,23 +3,37 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/message_model.dart';
-import '../../../shared/widgets/app_image.dart';
 
 /// The quoted message inside a bubble and above the composer.
 class ReplyQuote extends StatelessWidget {
   const ReplyQuote({
     required this.name,
-    required this.message,
+    required this.reply,
     this.margin = EdgeInsets.zero,
+    this.onTap,
     super.key,
   });
 
   final String name;
-  final MessageModel message;
+  final ReplyPreview reply;
   final EdgeInsets margin;
 
+  /// Goes to the original.
+  final VoidCallback? onTap;
+
+  IconData? get _icon => switch (reply.type) {
+    MessageType.image => Icons.photo_outlined,
+    MessageType.video => Icons.videocam_outlined,
+    MessageType.voice => Icons.mic_rounded,
+    MessageType.document => Icons.description_outlined,
+    MessageType.text || MessageType.system => null,
+  };
+
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) =>
+      GestureDetector(onTap: onTap, child: _box(context));
+
+  Widget _box(BuildContext context) => Container(
     margin: margin,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
@@ -43,7 +57,7 @@ class ReplyQuote extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  message.summary,
+                  reply.summary,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: context.text.bodySmall?.copyWith(
@@ -54,13 +68,10 @@ class ReplyQuote extends StatelessWidget {
             ),
           ),
         ),
-        if (message.type == MessageType.image && !message.isDeleted)
-          SizedBox.square(
-            dimension: 48,
-            child: AppImage(
-              source: message.imageAsset,
-              bytes: message.imageBytes,
-            ),
+        if (_icon case final icon? when reply.isAvailable)
+          Padding(
+            padding: const EdgeInsets.only(right: 11),
+            child: Icon(icon, size: 20, color: context.palette.accentText),
           ),
       ],
     ),

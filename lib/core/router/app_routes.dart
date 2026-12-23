@@ -50,7 +50,9 @@ abstract final class AppRoutes {
     return isInside && !from.startsWith(splash) ? from : chats;
   }
 
-  static String chat(String id) => '$chats/$id';
+  /// With [message], the conversation opens at that place.
+  static String chat(String id, {int? message}) =>
+      message == null ? '$chats/$id' : '$chats/$id?message=$message';
   static String user(String id) => '/user/$id';
   static String story(String userId) => '/stories/$userId';
   static String call(String userId, CallType type, {bool incoming = false}) =>

@@ -4,17 +4,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/router/app_routes.dart';
-import '../../../providers/app_providers.dart';
+import '../../../models/chat_model.dart';
 import '../../../shared/widgets/async_view.dart';
 import '../../../shared/widgets/search_field.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../home/widgets/home_app_bar.dart';
+import '../../messages/widgets/message_results.dart';
 import '../controllers/chats_controller.dart';
 import 'chat_tile.dart';
 import 'online_strip.dart';
 
-enum ChatFilter { all, unread, groups }
+enum ChatFilter { all, unread }
 
 /// Search, online people and conversations.
 class ChatListPane extends ConsumerStatefulWidget {
@@ -37,20 +38,15 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
     super.dispose();
   }
 
-  bool _matches(ChatRow row) {
+  bool _matches(ChatModel chat) {
     final passes = switch (_filter) {
       ChatFilter.all => true,
-      ChatFilter.unread => row.chat.unreadCount > 0,
-      ChatFilter.groups => row.chat.isGroup,
+      ChatFilter.unread => chat.unreadCount > 0,
     };
     if (!passes) return false;
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return true;
-    final users = ref.read(usersProvider);
-    return row.chat.title.toLowerCase().contains(q) ||
-        (row.last?.summary.toLowerCase().contains(q) ?? false) ||
-        (!row.chat.isGroup &&
-            (users[row.chat.memberIds.first]?.matches(q) ?? false));
+    return chat.title.toLowerCase().contains(q) || chat.peer.matches(q);
   }
 
   @override
@@ -79,15 +75,20 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
   Widget _buildList() {
     final all = ref.watch(chatRowsProvider(false));
     final archived = ref.watch(chatRowsProvider(true)).length;
-    final rows = all.where(_matches).toList();
-    final pinned = rows.where((r) => r.chat.isPinned).toList();
-    final recent = rows.where((r) => !r.chat.isPinned).toList();
+    final isSearching = _query.trim().isNotEmpty;
+    final rows = [
+      ...all,
+      // Search also looks in the archive.
+      if (isSearching) ...ref.watch(chatRowsProvider(true)),
+    ].where(_matches).toList();
+    final pinned = rows.where((chat) => chat.isPinned).toList();
+    final recent = rows.where((chat) => !chat.isPinned).toList();
     final browsing = _query.isEmpty && _filter == ChatFilter.all;
 
-    ChatTile tile(ChatRow row) => ChatTile(
-      key: ValueKey(row.chat.id),
-      row: row,
-      isSelected: row.chat.id == widget.selectedChatId,
+    ChatTile tile(ChatModel chat) => ChatTile(
+      key: ValueKey(chat.id),
+      chat: chat,
+      isSelected: chat.id == widget.selectedChatId,
     );
 
     return CustomScrollView(
@@ -95,7 +96,7 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
       slivers: [
         if (_query.isEmpty) const SliverToBoxAdapter(child: OnlineStrip()),
         SliverToBoxAdapter(child: _filters()),
-        if (rows.isEmpty)
+        if (rows.isEmpty && !isSearching)
           SliverFillRemaining(hasScrollBody: false, child: _empty(browsing))
         else ...[
           if (pinned.isNotEmpty) ...[
@@ -112,6 +113,15 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
           ],
           if (browsing && archived > 0)
             SliverToBoxAdapter(child: _archivedRow(archived)),
+          if (isSearching) ...[
+            const SliverToBoxAdapter(child: SectionHeader('Messages')),
+            MessageResultsSliver(
+              query: (text: _query, chatId: null),
+              onOpen: (message) => context.go(
+                AppRoutes.chat(message.conversationId, message: message.seq),
+              ),
+            ),
+          ],
           const SliverToBoxAdapter(child: SizedBox(height: 96)),
         ],
       ],
@@ -127,7 +137,6 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
         for (final (filter, label) in const [
           (ChatFilter.all, 'All'),
           (ChatFilter.unread, 'Unread'),
-          (ChatFilter.groups, 'Groups'),
         ])
           ChoiceChip(
             label: Text(label),
@@ -148,9 +157,7 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
     title: browsing ? 'No chats yet' : 'No matches',
     message: browsing
         ? 'Say hello to someone from your contacts.'
-        : _query.isEmpty
-        ? 'There is nothing in this filter right now.'
-        : 'No chat or message matches "$_query".',
+        : 'There is nothing in this filter right now.',
     action: browsing
         ? OutlinedButton(
             onPressed: () => context.go(AppRoutes.contacts),

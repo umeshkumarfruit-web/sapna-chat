@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../shared/components/settings_group.dart';
 import '../../chats/controllers/chats_controller.dart';
@@ -15,7 +16,7 @@ class ChatHistoryScreen extends ConsumerWidget {
     required String message,
     required String action,
     required String done,
-    required VoidCallback onConfirm,
+    required Future<void> Function() onConfirm,
   }) async {
     final ok = await AppFeedback.confirm(
       context,
@@ -25,8 +26,13 @@ class ChatHistoryScreen extends ConsumerWidget {
       destructive: true,
     );
     if (!ok) return;
-    onConfirm();
-    if (context.mounted) AppFeedback.show(context, done);
+    var result = done;
+    try {
+      await onConfirm();
+    } on AppException catch (error) {
+      result = error.message;
+    }
+    if (context.mounted) AppFeedback.show(context, result);
   }
 
   @override
@@ -56,7 +62,7 @@ class ChatHistoryScreen extends ConsumerWidget {
                 message: 'You can bring them back from Archive settings.',
                 action: 'Archive all',
                 done: 'All chats archived.',
-                onConfirm: () => chats.setAllArchived(archived: true),
+                onConfirm: () => chats.archiveAll(archived: true),
               ),
             ),
           ],
@@ -71,7 +77,8 @@ class ChatHistoryScreen extends ConsumerWidget {
                 context,
                 title: 'Clear every message?',
                 message:
-                    'Your chats stay in the list with no messages in them.',
+                    'Your chats stay in the list with no messages in them. The '
+                    'other people keep theirs.',
                 action: 'Clear all',
                 done: 'All messages cleared.',
                 onConfirm: chats.clearAll,

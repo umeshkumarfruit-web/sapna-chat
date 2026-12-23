@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../shared/widgets/app_avatar.dart';
 import '../../../shared/widgets/app_button.dart';
-import '../controllers/chats_controller.dart';
+import '../../chats/controllers/chats_controller.dart';
 
 /// Returns the ids of the chosen chats.
 Future<Set<String>?> showForwardSheet(BuildContext context) =>
@@ -27,7 +27,10 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = ref.watch(chatRowsProvider(false));
+    final rows = [
+      ...ref.watch(chatRowsProvider(false)),
+      ...ref.watch(chatRowsProvider(true)),
+    ].where((chat) => chat.canWrite);
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.7,
@@ -41,12 +44,12 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet> {
             Expanded(
               child: ListView(
                 children: [
-                  for (final (:chat, last: _) in rows)
+                  for (final chat in rows)
                     CheckboxListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 24,
                       ),
-                      secondary: AppAvatar(image: chat.avatar, size: 42),
+                      secondary: AppAvatar(image: chat.peer.avatar, size: 42),
                       title: Text(chat.title),
                       value: _selected.contains(chat.id),
                       onChanged: (checked) => setState(

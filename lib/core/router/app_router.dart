@@ -113,6 +113,9 @@ List<RouteBase> buildRoutes() {
                         final screen = ConversationScreen(
                           key: ValueKey(id),
                           chatId: id,
+                          jumpTo: int.tryParse(
+                            state.uri.queryParameters['message'] ?? '',
+                          ),
                         );
                         return context.isCompact
                             ? MaterialPage(key: state.pageKey, child: screen)

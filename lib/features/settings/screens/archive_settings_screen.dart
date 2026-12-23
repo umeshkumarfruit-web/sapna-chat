@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../shared/components/settings_group.dart';
 import '../../chats/controllers/chats_controller.dart';
-import '../controllers/settings_controller.dart';
+import '../providers/user_settings_provider.dart';
+import '../widgets/save_setting.dart';
 import '../widgets/settings_page.dart';
 
 class ArchiveSettingsScreen extends ConsumerWidget {
@@ -24,10 +26,13 @@ class ArchiveSettingsScreen extends ConsumerWidget {
               icon: Icons.archive_outlined,
               title: 'Keep chats archived',
               subtitle: 'Archived chats stay hidden when a message arrives',
-              value: ref.watch(settingsProvider.select((s) => s.keepArchived)),
-              onChanged: (v) => ref
-                  .read(settingsProvider.notifier)
-                  .update((s) => s.copyWith(keepArchived: v)),
+              value: ref.watch(
+                userSettingsProvider.select(
+                  (s) => s.value?.keepArchived ?? true,
+                ),
+              ),
+              onChanged: (v) =>
+                  saveSetting(context, ref, (s) => s.copyWith(keepArchived: v)),
             ),
             SettingsTile(
               icon: Icons.inventory_2_outlined,
@@ -39,11 +44,16 @@ class ArchiveSettingsScreen extends ConsumerWidget {
               SettingsTile(
                 icon: Icons.unarchive_outlined,
                 title: 'Unarchive all',
-                onTap: () {
-                  ref
-                      .read(chatsProvider.notifier)
-                      .setAllArchived(archived: false);
-                  AppFeedback.show(context, 'All chats are back in your list.');
+                onTap: () async {
+                  var message = 'All chats are back in your list.';
+                  try {
+                    await ref
+                        .read(chatsProvider.notifier)
+                        .archiveAll(archived: false);
+                  } on AppException catch (error) {
+                    message = error.message;
+                  }
+                  if (context.mounted) AppFeedback.show(context, message);
                 },
               ),
           ],

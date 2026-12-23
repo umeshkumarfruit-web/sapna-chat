@@ -16,6 +16,8 @@ The app is treated as untrusted. Anyone can take the publishable key out of it a
 | Friend requests | Read those sent or received. Change through functions | Nothing | Nothing |
 | Friendships | Read own. Remove through `remove_friend` | Nothing | Nothing |
 | Blocks | The blocker reads own, changes through functions | Nothing, not even the blocked person | Nothing |
+| Conversations, messages, reactions | Through functions, only as one of the two people | Nothing | Nothing |
+| Chat files | Open while a visible message uses them. Upload into own folder | Nothing | Nothing |
 | Avatar files | List, add, replace, delete | Open by address | Open by address |
 
 Two layers protect each table: grants limit the columns, row level security limits the rows.
@@ -42,6 +44,16 @@ Each person has one private Realtime channel, `presence:<user id>`. Only they ca
 - A blocked person does not find the blocker, cannot open their profile, and gets "not available" when they send a request: the same answer as for an account that does not exist. They may still guess it, because a friendship disappears.
 - `connections:<user id>` carries empty messages. Only its owner can listen, and the app cannot send on it.
 
+## Chats
+
+- The chat tables have no grants and no policies for the app. Functions check on every call that the caller is one of the two people. Someone else gets the same answer as for a conversation that does not exist.
+- Only friends without a block can write, react, edit, forward into a chat, upload or signal typing. The history stays readable. Deleting for everyone still works after a block.
+- Deleting for everyone really removes the text, the reactions and the link to the file. The time limits use the server's clock.
+- Read receipts work both ways: someone who hides theirs sees none. Their reads show as delivered, and the reading time is not stored.
+- Files are private. The server builds the path itself and takes type and size from storage, not from the app. A file opens through a link that works for 15 minutes, and a sent file cannot be replaced.
+- Realtime messages contain only the id of a conversation.
+- **There is no end-to-end encryption.** Whoever runs the Supabase project can read messages.
+
 ## Keys
 
 - The publishable key is meant to be in the app.
@@ -62,6 +74,7 @@ The app shows its own short messages. Server text, SQL and stack traces are neve
 
 ## Before launch
 
+- [ ] A daily job deletes the files from `list_abandoned_chat_media()`
 - [ ] Two separate projects, production without test numbers
 - [ ] Rate limits, country limits and a spending alert for SMS
 - [ ] "Allow public access" off in Realtime settings

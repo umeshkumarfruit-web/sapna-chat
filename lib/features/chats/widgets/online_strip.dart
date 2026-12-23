@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/router/app_routes.dart';
-import '../../../models/user_model.dart';
 import '../../../providers/app_providers.dart';
 import '../../../shared/widgets/app_avatar.dart';
-import '../controllers/chats_controller.dart';
+import '../../contacts/controllers/contacts_controller.dart';
+import '../../contacts/widgets/contact_actions.dart';
+import '../../presence/providers/presence_provider.dart';
 
-/// People from the sample chats who are online, led by my own avatar. Real
-/// friends join it when chats become real.
+/// Friends who are online now, led by my own avatar.
 class OnlineStrip extends ConsumerWidget {
   const OnlineStrip({super.key});
 
@@ -18,8 +18,11 @@ class OnlineStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(currentUserProvider);
     final online = [
-      for (final user in ref.watch(usersProvider).values)
-        if (user.isOnline && ref.watch(chatProvider(user.id)) != null) user,
+      // Each friend costs a channel, so only the first ones are asked.
+      for (final friend
+          in ref.watch(friendsProvider).where((f) => f.canSeePresence).take(30))
+        if (ref.watch(userOnlineProvider(friend.user.id)).value ?? false)
+          friend.user,
     ];
     return SizedBox(
       height: 76 + MediaQuery.textScalerOf(context).scale(20),
@@ -28,15 +31,15 @@ class OnlineStrip extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(10, 14, 10, 0),
         children: [
           _Person(
-            user: me,
+            avatar: AppAvatar.user(me, size: 54),
             label: 'You',
             onTap: () => context.push(AppRoutes.profile),
           ),
           for (final user in online)
             _Person(
-              user: user,
+              avatar: AppAvatar(image: user.avatar, isOnline: true, size: 54),
               label: user.firstName,
-              onTap: () => context.go(AppRoutes.chat(user.id)),
+              onTap: () => openChat(context, ref, user.id),
             ),
         ],
       ),
@@ -45,9 +48,13 @@ class OnlineStrip extends ConsumerWidget {
 }
 
 class _Person extends StatelessWidget {
-  const _Person({required this.user, required this.label, required this.onTap});
+  const _Person({
+    required this.avatar,
+    required this.label,
+    required this.onTap,
+  });
 
-  final UserModel user;
+  final Widget avatar;
   final String label;
   final VoidCallback onTap;
 
@@ -60,7 +67,7 @@ class _Person extends StatelessWidget {
       child: Column(
         spacing: 6,
         children: [
-          AppAvatar.user(user, size: 54),
+          avatar,
           Text(
             label,
             maxLines: 1,

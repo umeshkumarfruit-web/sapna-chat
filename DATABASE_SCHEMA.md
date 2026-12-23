@@ -1,6 +1,6 @@
 # Database schema
 
-Seventeen SQL files in `supabase/migrations` build everything, in order.
+Twenty-two SQL files in `supabase/migrations` build everything, in order.
 
 | File | Creates |
 |---|---|
@@ -21,8 +21,13 @@ Seventeen SQL files in `supabase/migrations` build everything, in order.
 | `015_create_connection_functions` | Requests, friends, blocks |
 | `016_create_user_search` | Search and its indexes |
 | `017_create_connection_realtime` | "Something changed" messages |
+| `018_create_conversations` | Conversations, messages, receipts, deletions, reactions, files |
+| `019_create_chat_media_storage` | Private `chat-media` bucket and its policies |
+| `020_create_message_functions` | Everything the app does with messages |
+| `021_create_message_realtime` | Inbox and typing channels |
+| `022_create_push_tokens` | Device addresses for notifications |
 
-Never edit a file that has already run on a project. Add `018_...sql` instead.
+Never edit a file that has already run on a project. Add `023_...sql` instead.
 
 ## Tables
 
@@ -39,7 +44,7 @@ Every table belongs to `profiles`, and `profiles.id` is the Supabase Auth user i
 | `bio` | Up to 120 characters |
 | `created_at`, `updated_at` | Set by the database |
 
-**user_settings**: `theme` (light, dark, system), `notification_enabled`, `last_seen_visibility` and `profile_photo_visibility` (everyone, contacts, nobody), `read_receipts_enabled`, `phone_discoverable` (off by default).
+**user_settings**: `theme` (light, dark, system), `notification_enabled`, `last_seen_visibility` and `profile_photo_visibility` (everyone, contacts, nobody), `read_receipts_enabled`, `phone_discoverable` (off by default), `keep_archived`, `notification_preview`.
 
 **user_presence**: `is_online`, `last_seen_at`. `is_online` is only the last report. A crashed phone cannot update it, so the app never shows it as live.
 
@@ -54,6 +59,16 @@ Every table belongs to `profiles`, and `profiles.id` is the Supabase Auth user i
 **friendships**: `user_one_id`, `user_two_id`, `created_at`. The smaller id is always first, so a pair exists once.
 
 **blocked_users**: `blocker_id`, `blocked_user_id`, `created_at`. Each pair once per direction.
+
+The app has no direct access to the chat tables below, not even for reading.
+
+**conversations**: `type` (direct), `user_one_id` and `user_two_id` (smaller id first, one conversation per pair), `last_message_id`, `last_message_at`, `last_message_seq`, `version` (grows with every change), dates.
+
+**conversation_members**: one row per person. `last_read_seq`, `last_delivered_seq`, `shared_read_seq` (what the other person may know), `cleared_seq`, `is_pinned`, `is_archived`, `is_muted`, dates.
+
+**messages**: `id` (made by the app), `sender_id`, `message_type`, `content` (up to 4000 characters), `reply_to_message_id`, `forwarded_from_message_id`, `is_forwarded`, `seq` (place in the conversation), `version`, `edited_at`, `deleted_for_everyone_at`, dates.
+
+**message_receipts**: `delivered_at`, and `read_at` only if the reader shares read receipts. **message_deletions**: who deleted what, `for_me` or `for_everyone`. **message_reactions**: one emoji per person and message. **message_media**: path, type, size, name, dimensions, length, waveform. **push_tokens**: `token`, `platform`.
 
 ## Functions the app calls
 
@@ -74,6 +89,19 @@ Every table belongs to `profiles`, and `profiles.id` is the Supabase Auth user i
 | `accept_friend_request(request_id)`, `reject_friend_request(request_id)` | Receiver only |
 | `cancel_friend_request(request_id)` | Sender only |
 | `remove_friend(target)` | Ends a friendship |
+| `open_conversation(target)` | The conversation with a friend, made on first use |
+| `get_conversations()`, `get_conversation(conversation)` | Chat list, or one entry of it |
+| `get_messages(conversation, before_seq, page_size)` | One page, newest first |
+| `get_message_changes(conversation, since_version, page_size)` | What a device missed |
+| `search_messages(query, conversation, before_time, page_size)` | In one conversation or in all |
+| `send_message(...)`, `forward_message(...)` | Friends only. Up to 120 messages a minute |
+| `edit_message(message_id, content)` | Own messages, for 15 minutes |
+| `delete_message_for_everyone(message_id)` | Own messages, for 24 hours |
+| `delete_messages_for_me(message_ids)`, `clear_conversation(conversation)` | For the caller only |
+| `set_reaction(message_id, emoji)` | Null removes it |
+| `mark_read(conversation, up_to_seq)`, `mark_delivered()` | One call for many messages |
+| `set_conversation_flags(...)`, `archive_all_conversations(archived)` | Pin, archive, mute |
+| `register_push_token(token, platform)`, `remove_push_token(token)` | This device |
 | `block_user(target)`, `unblock_user(target)` | Blocking also ends the friendship and cancels the open request |
 
 ## Triggers
@@ -83,6 +111,8 @@ Every table belongs to `profiles`, and `profiles.id` is the Supabase Auth user i
 - Reserved usernames are refused, and a username cannot be removed.
 - Username changes are written to the history.
 - Changes to requests, friendships and blocks send an empty message to the people concerned. For a block, only to the blocker.
+
+For servers only: `list_abandoned_chat_media()` and `get_push_messages(message_id)`.
 
 ## Usernames under pressure
 

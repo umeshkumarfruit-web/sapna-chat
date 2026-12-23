@@ -10,12 +10,17 @@ import '../../../models/contact_model.dart';
 import '../../chats/controllers/chats_controller.dart';
 import '../controllers/contact_actions_controller.dart';
 
-/// Opens the sample chat with [userId], or explains why there is none yet.
-void openChat(BuildContext context, WidgetRef ref, String userId) {
-  if (ref.read(chatProvider(userId)) == null) {
-    AppFeedback.comingLater(context, 'Starting a new chat');
-  } else {
-    context.go(AppRoutes.chat(userId));
+/// Opens the conversation with a friend, and makes it on first use.
+Future<void> openChat(
+  BuildContext context,
+  WidgetRef ref,
+  String userId,
+) async {
+  try {
+    final chat = await ref.read(chatsProvider.notifier).open(userId);
+    if (context.mounted) context.go(AppRoutes.chat(chat.id));
+  } on AppException catch (error) {
+    if (context.mounted) AppFeedback.show(context, error.message);
   }
 }
 

@@ -22,7 +22,6 @@ class SettingsState {
     this.callAlerts = true,
     this.vibrate = true,
     this.sound = AlertSound.dream,
-    this.keepArchived = true,
   });
 
   final ChatWallpaper wallpaper;
@@ -31,7 +30,6 @@ class SettingsState {
   final bool callAlerts;
   final bool vibrate;
   final AlertSound sound;
-  final bool keepArchived;
 
   SettingsState copyWith({
     ChatWallpaper? wallpaper,
@@ -40,7 +38,6 @@ class SettingsState {
     bool? callAlerts,
     bool? vibrate,
     AlertSound? sound,
-    bool? keepArchived,
   }) => SettingsState(
     wallpaper: wallpaper ?? this.wallpaper,
     messageAlerts: messageAlerts ?? this.messageAlerts,
@@ -48,7 +45,6 @@ class SettingsState {
     callAlerts: callAlerts ?? this.callAlerts,
     vibrate: vibrate ?? this.vibrate,
     sound: sound ?? this.sound,
-    keepArchived: keepArchived ?? this.keepArchived,
   );
 }
 

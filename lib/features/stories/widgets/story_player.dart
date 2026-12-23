@@ -7,7 +7,6 @@ import '../../../models/story_model.dart';
 import '../../../providers/app_providers.dart';
 import '../../../services/mock/sample_users.dart';
 import '../../../shared/components/action_sheet.dart';
-import '../../chats/controllers/chats_controller.dart';
 import '../controllers/stories_controller.dart';
 import 'story_canvas.dart';
 import 'story_footer.dart';
@@ -136,9 +135,7 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
   }
 
   void _sendReply(String text) {
-    ref.read(chatsProvider.notifier).sendText(widget.group.userId, text);
-    final name = ref.read(usersProvider)[widget.group.userId]?.firstName;
-    AppFeedback.show(context, 'Reply added to your chat with $name.');
+    AppFeedback.comingLater(context, 'Replying to stories');
   }
 
   Future<void> _showMenu() => _paused(() async {

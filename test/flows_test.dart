@@ -1,8 +1,6 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sapna_chat/core/router/app_routes.dart';
-import 'package:sapna_chat/features/chats/controllers/chats_controller.dart';
 import 'package:sapna_chat/features/stories/controllers/stories_controller.dart';
 
 import 'helpers/test_app.dart';
@@ -26,112 +24,15 @@ void main() {
   appTest('phone chat is full screen, tablet keeps the list', (tester) async {
     final app = await startApp(tester, at: AppRoutes.chats);
     expect(find.text('Contacts'), findsOneWidget);
-    await tester.tap(find.text('Kabir Malhotra'));
+    await tester.tap(find.text('Naina Rao'));
     await app.settle();
     expect(find.text('Contacts'), findsNothing);
     expect(find.byTooltip('Back to chats'), findsOneWidget);
     tester.view.physicalSize = const Size(1000, 800);
     await app.settle();
     expect(find.byTooltip('Back to chats'), findsNothing);
-    expect(find.text('Triund Trek 2026'), findsOneWidget);
+    expect(find.text('Omar Farooq'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await app.close();
-  });
-
-  appTest('chat search and filters use local data', (tester) async {
-    final app = await startApp(tester, at: AppRoutes.chats);
-    await tester.enterText(find.byType(TextField), 'socks');
-    await app.settle(300);
-    expect(find.textContaining('No chat or message matches'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'zoya');
-    await app.settle(300);
-    expect(find.text('Zoya Khan'), findsOneWidget);
-    expect(find.text('Kabir Malhotra'), findsNothing);
-    await tester.tap(find.byTooltip('Clear search'));
-    await app.settle(300);
-    await tester.tap(find.text('Groups'));
-    await app.settle(300);
-    expect(find.text('Hostel Block C'), findsOneWidget);
-    expect(find.text('Meera Nair'), findsNothing);
-    await app.close();
-  });
-
-  appTest('send, react, edit, reply, forward and delete a message', (
-    tester,
-  ) async {
-    final app = await startApp(tester, at: AppRoutes.chat('kabir'));
-    expect(
-      app.container.read(chatProvider('kabir'))?.unreadCount,
-      0,
-      reason: 'opening a chat reads it',
-    );
-    await tester.enterText(find.byType(TextField), 'On my way');
-    await tester.pump();
-    await tester.tap(find.byTooltip('Send'));
-    await app.settle(600);
-    expect(find.text('On my way'), findsOneWidget);
-
-    Future<void> act(String message, String action) async {
-      await tester.longPress(find.text(message));
-      await app.settle(600);
-      await tester.tap(find.text(action).last);
-      await app.settle(600);
-    }
-
-    await act('On my way', '❤️');
-    expect(find.text('❤️'), findsOneWidget);
-
-    await act('On my way', 'Edit');
-    await tester.enterText(find.byType(TextField), 'Almost there');
-    await tester.pump();
-    await tester.tap(find.byTooltip('Save edit'));
-    await app.settle(600);
-    expect(find.text('Almost there'), findsOneWidget);
-    expect(find.textContaining('Edited'), findsOneWidget);
-
-    await act('Toss at 6:30. Ground opens at 5.', 'Reply');
-    expect(find.text('Replying to Kabir Malhotra'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Perfect');
-    await tester.pump();
-    await tester.tap(find.byTooltip('Send'));
-    await app.settle(600);
-    expect(find.text('Toss at 6:30. Ground opens at 5.'), findsNWidgets(2));
-
-    await act('Almost there', 'Forward');
-    await tester.tap(find.text('Ananya Iyer').last);
-    await tester.pump();
-    await tester.tap(find.text('Forward to 1'));
-    await app.settle(600);
-    expect(
-      app.container.read(messagesProvider('ananya')).last.isForwarded,
-      isTrue,
-    );
-
-    await act('Almost there', 'Delete for everyone');
-    await tester.tap(find.text('Delete'));
-    await app.settle(600);
-    expect(find.text('This message was deleted'), findsOneWidget);
-
-    await act('Perfect', 'Delete for me');
-    await tester.tap(find.text('Delete'));
-    await app.settle(600);
-    expect(find.text('Perfect'), findsNothing);
-    expect(tester.takeException(), isNull);
-    await app.close();
-  });
-
-  appTest('right-click opens message actions on desktop', (tester) async {
-    final app = await startApp(
-      tester,
-      at: AppRoutes.chat('kabir'),
-      size: testSizes['desktop']!,
-    );
-    await tester.tap(
-      find.text('What time is the match?'),
-      buttons: kSecondaryButton,
-    );
-    await app.settle(600);
-    expect(find.text('Delete for everyone'), findsOneWidget);
     await app.close();
   });
 

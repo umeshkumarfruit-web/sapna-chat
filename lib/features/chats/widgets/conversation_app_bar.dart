@@ -4,14 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
-import '../../../core/helpers/date_labels.dart';
 import '../../../core/router/app_routes.dart';
-import '../../../models/call_model.dart';
 import '../../../models/chat_model.dart';
-import '../../../providers/app_providers.dart';
-import '../../../shared/widgets/app_avatar.dart';
+import '../../contacts/widgets/live_presence.dart';
+import '../../messages/controllers/typing_controller.dart';
 
-enum ConversationMenu { profile, mute, wallpaper, clear }
+enum ConversationMenu { profile, search, mute, wallpaper, clear }
 
 class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const ConversationAppBar({
@@ -26,28 +24,10 @@ class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(65);
 
-  void _call(BuildContext context, CallType type) {
-    if (chat.isGroup) {
-      AppFeedback.comingLater(context, 'Group calling');
-      return;
-    }
-    context.push(AppRoutes.call(chat.memberIds.first, type));
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final users = ref.watch(usersProvider);
-    final peer = chat.isGroup ? null : users[chat.memberIds.first];
-    final isOnline = peer?.isOnline ?? false;
-    final status = chat.isGroup
-        ? [
-            'You',
-            for (final id in chat.memberIds) ?users[id]?.firstName,
-          ].join(', ')
-        : isOnline
-        ? 'Online'
-        : DateLabels.lastSeen(peer?.lastSeen);
-
+    final isTyping = ref.watch(typingProvider(chat.id));
+    final small = context.text.labelSmall?.copyWith(fontSize: 12.5);
     return AppBar(
       toolbarHeight: 64,
       automaticallyImplyLeading: false,
@@ -61,15 +41,13 @@ class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
       titleSpacing: context.isCompact ? 0 : 16,
       title: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: peer == null
-            ? null
-            : () => context.push(AppRoutes.user(peer.id)),
+        onTap: () => context.push(AppRoutes.user(chat.peer.id)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
           child: Row(
             spacing: 11,
             children: [
-              AppAvatar(image: chat.avatar, isOnline: isOnline, size: 42),
+              ContactAvatar(contact: chat.contact, size: 42),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,15 +58,19 @@ class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
                       overflow: TextOverflow.ellipsis,
                       style: context.text.titleMedium,
                     ),
-                    Text(
-                      status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.labelSmall?.copyWith(
-                        fontSize: 12.5,
-                        color: isOnline ? context.palette.accentText : null,
+                    if (isTyping)
+                      Text(
+                        'Typing…',
+                        style: small?.copyWith(
+                          color: context.palette.accentText,
+                        ),
+                      )
+                    else
+                      PresenceText(
+                        contact: chat.contact,
+                        showLastSeen: true,
+                        style: small,
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -100,23 +82,26 @@ class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
         IconButton(
           tooltip: 'Audio call',
           icon: const Icon(Icons.call_outlined),
-          onPressed: () => _call(context, CallType.audio),
+          onPressed: () => AppFeedback.comingLater(context, 'Calling'),
         ),
         IconButton(
           tooltip: 'Video call',
           icon: const Icon(Icons.videocam_outlined, size: 27),
-          onPressed: () => _call(context, CallType.video),
+          onPressed: () => AppFeedback.comingLater(context, 'Video calling'),
         ),
         PopupMenuButton<ConversationMenu>(
           tooltip: 'More options',
           icon: const Icon(Icons.more_vert_rounded),
           onSelected: onMenu,
           itemBuilder: (_) => [
-            if (!chat.isGroup)
-              const PopupMenuItem(
-                value: ConversationMenu.profile,
-                child: Text('View profile'),
-              ),
+            const PopupMenuItem(
+              value: ConversationMenu.profile,
+              child: Text('View profile'),
+            ),
+            const PopupMenuItem(
+              value: ConversationMenu.search,
+              child: Text('Search'),
+            ),
             PopupMenuItem(
               value: ConversationMenu.mute,
               child: Text(chat.isMuted ? 'Unmute' : 'Mute'),
@@ -138,4 +123,55 @@ class ConversationAppBar extends ConsumerWidget implements PreferredSizeWidget {
       ),
     );
   }
+}
+
+/// Replaces the header while messages are being chosen.
+class SelectionAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const SelectionAppBar({
+    required this.count,
+    required this.onClose,
+    required this.onDelete,
+    this.onCopy,
+    this.onForward,
+    super.key,
+  });
+
+  final int count;
+  final VoidCallback onClose;
+  final VoidCallback onDelete;
+  final VoidCallback? onCopy;
+  final VoidCallback? onForward;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(65);
+
+  @override
+  Widget build(BuildContext context) => AppBar(
+    toolbarHeight: 64,
+    leading: IconButton(
+      tooltip: 'Stop selecting',
+      icon: const Icon(Icons.close_rounded),
+      onPressed: onClose,
+    ),
+    title: Text('$count selected'),
+    actions: [
+      if (onCopy != null)
+        IconButton(
+          tooltip: 'Copy',
+          icon: const Icon(Icons.copy_rounded),
+          onPressed: onCopy,
+        ),
+      if (onForward != null)
+        IconButton(
+          tooltip: 'Forward',
+          icon: const Icon(Icons.forward_rounded),
+          onPressed: onForward,
+        ),
+      IconButton(
+        tooltip: 'Delete for me',
+        icon: const Icon(Icons.delete_outline_rounded),
+        onPressed: onDelete,
+      ),
+    ],
+  );
 }

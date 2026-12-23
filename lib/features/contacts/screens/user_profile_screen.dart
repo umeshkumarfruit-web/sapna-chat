@@ -36,7 +36,7 @@ class UserProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (userId == ref.watch(userIdProvider)) return const ProfileScreen();
-    // People from the sample chats open here too, until chats are real.
+    // People from the sample stories and calls open here too.
     final sample = userId == SampleUsers.meId
         ? null
         : ref.watch(usersProvider)[userId];
@@ -203,6 +203,13 @@ class _Connection extends ConsumerWidget {
         ],
         ContactStatus.friend => [
           const _StatusLabel(Icons.people_rounded, 'Friends'),
+          AppButton(
+            label: 'Message',
+            icon: Icons.chat_bubble_outline_rounded,
+            onPressed: isBusy
+                ? null
+                : () => openChat(context, ref, contact.user.id),
+          ),
           secondary('Remove friend', ContactAction.remove),
         ],
         ContactStatus.blocked => [
@@ -245,14 +252,14 @@ class _StatusLabel extends StatelessWidget {
   );
 }
 
-/// Someone from the sample chats and calls.
-class _SampleBody extends ConsumerWidget {
+/// Someone from the sample stories and calls.
+class _SampleBody extends StatelessWidget {
   const _SampleBody({required this.user});
 
   final UserModel user;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListView(
+  Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
     children: [
       _Header(
@@ -271,11 +278,6 @@ class _SampleBody extends ConsumerWidget {
       Row(
         spacing: 10,
         children: [
-          _QuickAction(
-            icon: Icons.chat_bubble_outline_rounded,
-            label: 'Message',
-            onTap: () => openChat(context, ref, user.id),
-          ),
           _QuickAction(
             icon: Icons.call_outlined,
             label: 'Audio',
@@ -296,7 +298,7 @@ class _SampleBody extends ConsumerWidget {
       ),
       const SizedBox(height: 16),
       const PreviewNote(
-        'An invented person from the sample chats. Your real friends are '
+        'An invented person from the sample calls and stories. Your real friends are '
         'under Contacts.',
       ),
     ],

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -46,6 +47,33 @@ class MediaService {
     } on StateError {
       // Desktop builds have no camera delegate.
       return const MediaResult(failure: MediaFailure.unavailable);
+    }
+  }
+
+  /// Several photos, or none when the person backed out.
+  Future<List<XFile>> pickPhotos() => _files(
+    () => _picker.pickMultiImage(maxWidth: 1600, imageQuality: 85, limit: 10),
+  );
+
+  Future<List<XFile>> pickVideo() => _files(
+    () async => [?await _picker.pickVideo(source: ImageSource.gallery)],
+  );
+
+  /// Only files whose names end in one of [extensions].
+  Future<List<XFile>> pickDocuments(List<String> extensions) =>
+      _files(() async {
+        final files = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: extensions,
+        );
+        return [for (final file in files) file.xFile];
+      });
+
+  Future<List<XFile>> _files(Future<List<XFile>> Function() pick) async {
+    try {
+      return await pick();
+    } on PlatformException {
+      return const [];
     }
   }
 

@@ -5,28 +5,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/constants/app_dimens.dart';
-import '../../../../core/extensions/context_extensions.dart';
-import '../../../../core/helpers/app_feedback.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../models/message_model.dart';
-import '../../../../providers/app_providers.dart';
-import '../../../../services/mock/sample_users.dart';
-import '../../../../shared/components/action_sheet.dart';
-import '../../../../shared/components/photo_picker.dart';
-import '../../../../shared/widgets/pressable.dart';
-import '../../controllers/chats_controller.dart';
-import '../reply_quote.dart';
+import '../../../core/constants/app_dimens.dart';
+import '../../../core/errors/app_exceptions.dart';
+import '../../../core/extensions/context_extensions.dart';
+import '../../../core/helpers/app_feedback.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../models/message_model.dart';
+import '../../../providers/app_providers.dart';
+import '../../../shared/components/action_sheet.dart';
+import '../../../shared/components/photo_picker.dart';
+import '../../../shared/widgets/pressable.dart';
+import '../../media_sharing/data/media_reader.dart';
+import '../../media_sharing/data/media_rules.dart';
+import '../../media_sharing/widgets/media_preview.dart';
+import '../../voice_notes/widgets/recording_bar.dart';
+import '../controllers/outbox_controller.dart';
+import '../controllers/typing_controller.dart';
 import 'emoji_panel.dart';
-import 'recording_bar.dart';
+import 'reply_quote.dart';
 
-enum _Attachment { gallery, camera, document }
+enum _Attachment { gallery, camera, video, document }
 
 class MessageComposer extends ConsumerStatefulWidget {
   const MessageComposer({
     required this.chatId,
     required this.onSubmit,
     required this.onCancelContext,
+    this.replyName = '',
     this.replyingTo,
     this.editing,
     super.key,
@@ -34,6 +39,9 @@ class MessageComposer extends ConsumerStatefulWidget {
 
   final String chatId;
   final MessageModel? replyingTo;
+
+  /// Who wrote the message that is being answered.
+  final String replyName;
   final MessageModel? editing;
   final ValueChanged<String> onSubmit;
   final VoidCallback onCancelContext;
@@ -48,7 +56,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   bool _showEmoji = false;
   bool _recording = false;
 
-  ChatsController get _chats => ref.read(chatsProvider.notifier);
+  bool _isReading = false;
+
+  TypingController get _typing =>
+      ref.read(typingProvider(widget.chatId).notifier);
 
   @override
   void didUpdateWidget(MessageComposer old) {
@@ -92,6 +103,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (text.isEmpty) return;
     widget.onSubmit(text);
     _text.clear();
+    _typing.stopped();
   }
 
   void _toggleEmoji() {
@@ -108,12 +120,56 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       text: value.text.replaceRange(at.start, at.end, emoji),
       selection: TextSelection.collapsed(offset: at.start + emoji.length),
     );
+    _typing.typed();
   }
 
-  Future<void> _sendPhoto(ImageSource source) async {
-    final bytes = await pickPhoto(context, ref, source);
-    if (bytes != null && mounted) _chats.sendImage(widget.chatId, bytes);
+  /// Checks the files, shows them with a caption, and sends them.
+  Future<void> _sendFiles(
+    MessageType type,
+    Future<List<MessageMedia>> Function(MediaReader reader) read,
+  ) async {
+    if (_isReading) return;
+    setState(() => _isReading = true);
+    var files = const <MessageMedia>[];
+    try {
+      files = await read(ref.read(mediaReaderProvider));
+    } on AppException catch (error) {
+      if (mounted) AppFeedback.show(context, error.message);
+    } finally {
+      if (mounted) setState(() => _isReading = false);
+    }
+    if (files.isEmpty || !mounted) return;
+    final caption = await showMediaPreview(context, type, files);
+    if (caption == null || !mounted) return;
+    final outbox = ref.read(outboxProvider.notifier);
+    for (final (i, file) in files.indexed) {
+      outbox.sendMedia(
+        widget.chatId,
+        type,
+        file,
+        caption: i == 0 ? caption : '',
+        replyTo: i == 0 ? widget.replyingTo : null,
+      );
+    }
+    widget.onCancelContext();
   }
+
+  Future<void> _sendPicked(
+    MessageType type,
+    Future<List<XFile>> Function() pick,
+  ) => _sendFiles(
+    type,
+    (reader) async => [
+      for (final file in await pick()) await reader.read(type, file),
+    ],
+  );
+
+  Future<void> _takePhoto() => _sendFiles(MessageType.image, (reader) async {
+    final bytes = await pickPhoto(context, ref, ImageSource.camera);
+    return [
+      if (bytes != null) await reader.readBytes(MessageType.image, bytes),
+    ];
+  });
 
   Future<void> _attach() async {
     final choice = await showActionSheet<_Attachment>(
@@ -122,7 +178,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       actions: const [
         SheetAction(
           icon: Icons.photo_library_outlined,
-          label: 'Photo from gallery',
+          label: 'Photos',
           value: _Attachment.gallery,
         ),
         SheetAction(
@@ -131,29 +187,47 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           value: _Attachment.camera,
         ),
         SheetAction(
+          icon: Icons.videocam_outlined,
+          label: 'Video',
+          value: _Attachment.video,
+        ),
+        SheetAction(
           icon: Icons.description_outlined,
-          label: 'Sample document (preview)',
+          label: 'Document',
           value: _Attachment.document,
         ),
       ],
     );
     if (!mounted) return;
+    final media = ref.read(mediaServiceProvider);
     switch (choice) {
       case _Attachment.gallery:
-        await _sendPhoto(ImageSource.gallery);
+        await _sendPicked(MessageType.image, media.pickPhotos);
       case _Attachment.camera:
-        await _sendPhoto(ImageSource.camera);
+        await _takePhoto();
+      case _Attachment.video:
+        await _sendPicked(MessageType.video, media.pickVideo);
       case _Attachment.document:
-        _chats.sendDocumentPreview(widget.chatId);
+        await _sendPicked(
+          MessageType.document,
+          () => media.pickDocuments(MediaRules.documents.keys.toList()),
+        );
       case null:
     }
   }
 
-  void _finishRecording(Duration? length) {
+  void _finishRecording(MessageMedia? note) {
     setState(() => _recording = false);
-    if (length == null) return;
-    _chats.sendVoicePreview(widget.chatId, length);
-    AppFeedback.show(context, 'Preview only. No sound was recorded.');
+    if (note == null) return;
+    ref
+        .read(outboxProvider.notifier)
+        .sendMedia(
+          widget.chatId,
+          MessageType.voice,
+          note,
+          replyTo: widget.replyingTo,
+        );
+    widget.onCancelContext();
   }
 
   @override
@@ -201,15 +275,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (message == null) return const SizedBox(width: double.infinity);
     final name = widget.editing != null
         ? 'Editing message'
-        : message.senderId == SampleUsers.meId
-        ? 'Replying to yourself'
-        : 'Replying to ${ref.watch(usersProvider)[message.senderId]?.name}';
+        : 'Replying to ${widget.replyName}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 0),
       child: Row(
         children: [
           Expanded(
-            child: ReplyQuote(name: name, message: message),
+            child: ReplyQuote(name: name, reply: ReplyPreview.of(message)),
           ),
           IconButton(
             tooltip: 'Cancel',
@@ -228,8 +300,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       children: [
         IconButton(
           tooltip: 'Attach',
-          icon: const Icon(Icons.add_rounded, size: 28),
-          onPressed: _attach,
+          icon: _isReading
+              ? const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                )
+              : const Icon(Icons.add_rounded, size: 28),
+          onPressed: _isReading || widget.editing != null ? null : _attach,
         ),
         Expanded(child: _field()),
         const SizedBox(width: 8),
@@ -263,6 +340,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       keyboardType: TextInputType.multiline,
       style: context.text.bodyMedium,
       onTap: () => setState(() => _showEmoji = false),
+      onChanged: (text) =>
+          text.trim().isEmpty ? _typing.stopped() : _typing.typed(),
       decoration: InputDecoration(
         hintText: 'Message',
         isDense: true,
@@ -282,7 +361,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         suffixIcon: IconButton(
           tooltip: 'Camera',
           icon: const Icon(Icons.photo_camera_outlined),
-          onPressed: () => _sendPhoto(ImageSource.camera),
+          onPressed: widget.editing != null ? null : _takePhoto,
         ),
       ),
     );

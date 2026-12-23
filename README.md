@@ -1,6 +1,6 @@
 # Sapna Chat
 
-A white and orange messaging app built with Flutter. This is **Phase 3 of 10**: real accounts, profiles, contacts, friend requests, people search and blocking on Supabase. Chats, stories and calls still show sample data.
+A white and orange messaging app built with Flutter. This is **Phase 4 of 10**: real accounts, contacts, friend requests and one-to-one chats with photos, videos, documents and voice messages on Supabase. Stories and calls still show sample data.
 
 ![Account screens](docs/screenshots/phase2_account.png)
 
@@ -36,6 +36,7 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 
 - **Find people:** Contacts > Find people. Search by username, name or a whole mobile number.
 - **Requests:** Contacts > Incoming and Sent. Both people see changes without refreshing.
+- **Chat:** open a friend's profile and choose Message. Both people see messages, ticks and typing live.
 - **Message actions:** press and hold a message, or right-click on a computer. Swipe right to reply.
 - **Incoming call design:** Calls > More options > Preview incoming call.
 - **Theme:** Settings > Dark mode.
@@ -54,12 +55,13 @@ lib/
     repositories/  interfaces the app depends on
     mock/          sample data and mock implementations
     media_service.dart
-  features/      splash, onboarding, authentication, home, chats,
-                 stories, calls, contacts, friend_requests, user_search,
+  features/      splash, onboarding, authentication, home, chats, messages,
+                 media_sharing, voice_notes, message_reactions,
+                 notifications, stories, calls, contacts, friend_requests, user_search,
                  blocked_users, profile, settings, presence
   shared/        reusable widgets and components
 supabase/        config, migrations, database security tests
-test/            unit, account, contacts, user-flow, every-route and live tests
+test/            unit, account, contacts, chats, user-flow, every-route and live tests
 tool/            generate_brand_assets.py: logo, icons, illustrations
 ```
 
@@ -69,10 +71,11 @@ Each feature owns its `screens`, `widgets` and `controllers`.
 
 | Real, from Supabase | Sample, until its phase |
 |---|---|
-| Login, session, logout | Chats and messages |
-| My profile, username, picture | Stories |
-| Contacts, friend requests, search, blocking | Calls |
-| Other people's profiles, online status, last seen | People inside sample chats and calls |
+| Login, session, logout | Stories |
+| My profile, username, picture | Calls |
+| Contacts, friend requests, search, blocking | People inside sample stories and calls |
+| Other people's profiles, online status, last seen | |
+| Chats, messages, files, voice messages | |
 | Theme, notification and privacy settings | |
 | Account deletion request | |
 
@@ -90,7 +93,7 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 
 **Supabase configuration.** Besides the migrations, nothing new. `016` turns on the `pg_trgm` extension by itself.
 
-**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs the 167 database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
+**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs the 270 database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
 
 **Known limitations**
 
@@ -101,18 +104,43 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 - Searches of 2 letters read the whole profile table. Fine for thousands of people, not for millions.
 - There are no push notifications for requests yet.
 
+## Chats
+
+**How it works.** `ChatsController` holds the chat list, `ConversationController` one open chat, `OutboxController` the messages on their way. The app makes each message's id, so sending again after a lost answer never creates a second message. Every change in a conversation gets the next number, and a device that was away asks for everything after the last number it has.
+
+**Migrations.** Phase 4 adds `018` to `022`. Nothing in `001` to `017` changed. `019` creates the private `chat-media` bucket: see [STORAGE_SETUP.md](STORAGE_SETUP.md).
+
+**Realtime.** `inbox:<user id>` says which conversation changed, never what is in it. `typing:<conversation id>` carries typing signals, which are not stored. Both are private channels. Keep **Allow public access** off.
+
+**Notifications.** The database side is ready, but nothing is sent until the app has a Firebase project: [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md).
+
+**Environment variables.** None are new.
+
+**Known limitations**
+
+- Messages are **not end-to-end encrypted**. They are encrypted on the way and protected by access rules, but whoever runs the Supabase project can read them.
+- Messages that are still waiting to be sent are lost when the app is closed.
+- "Delete for me" reaches your other open devices when they reload the chat.
+- A file that someone has already opened may stay in their device's cache after it is deleted.
+- Uploads show that they are running, not how far they are.
+- A video's first picture is read from the video itself, so it takes a moment to appear.
+- Voice messages recorded in some browsers are WebM, which older iPhones cannot play.
+- Files can be up to 25 MB. The free Supabase plan stores 1 GB in total.
+- Voice and video calls, stories, and group chats are not part of this phase.
+
 ## Documents
 
 | File | About |
 |---|---|
 | [SUPABASE_SETUP.md](SUPABASE_SETUP.md) | Start here: project, tables, keys |
 | [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) | SMS provider, codes, live test |
-| [STORAGE_SETUP.md](STORAGE_SETUP.md) | Profile pictures |
+| [STORAGE_SETUP.md](STORAGE_SETUP.md) | Profile pictures and chat files |
+| [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md) | What push notifications still need |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables and functions |
 | [SECURITY.md](SECURITY.md) | Access rules and launch checklist |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Put it online for free: GitHub Pages, Supabase, Google sign-in |
-| [PHASE_3_REPORT.md](PHASE_3_REPORT.md) | What was tested, and what was not |
-| [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | The same for Phase 2 |
+| [PHASE_4_REPORT.md](PHASE_4_REPORT.md) | What was tested, and what was not |
+| [PHASE_3_REPORT.md](PHASE_3_REPORT.md), [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | The same for earlier phases |
 
 ## Design system
 
@@ -141,6 +169,10 @@ Fonts are Figtree and Baloo 2, bundled under the SIL Open Font License.
 | `flutter_svg` | Logo, avatars, illustrations |
 | `cached_network_image` | Remote avatars and photos |
 | `supabase_flutter` | Auth, database, storage, realtime |
+| `file_picker`, `image_picker` | Choosing files |
+| `video_player`, `just_audio` | Playing videos and voice messages |
+| `record`, `path_provider` | Recording voice messages |
+| `uuid` | Message ids |
 | `http` | Recognises network failures |
 | `lottie` | Empty-state animation |
 | `image_picker` | Profile, story and chat photos |

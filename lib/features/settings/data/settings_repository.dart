@@ -25,7 +25,8 @@ class SupabaseSettingsRepository implements SettingsRepository {
 
   static const String _columns =
       'theme, notification_enabled, last_seen_visibility, '
-      'profile_photo_visibility, read_receipts_enabled, phone_discoverable';
+      'profile_photo_visibility, read_receipts_enabled, phone_discoverable, '
+      'keep_archived, notification_preview';
 
   final SupabaseClient _client;
 

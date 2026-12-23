@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/message_model.dart';
-import '../../../shared/widgets/app_image.dart';
+import 'chat_photo.dart';
+import 'video_view.dart';
 
-/// Opens a photo full screen with pinch zoom.
-Future<void> showPhotoViewer(BuildContext context, MessageModel message) =>
+/// Opens a photo with pinch zoom, or a video with its controls, full screen.
+Future<void> showMediaViewer(BuildContext context, MessageModel message) =>
     Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder<void>(
         opaque: false,
@@ -19,19 +20,20 @@ Future<void> showPhotoViewer(BuildContext context, MessageModel message) =>
             foregroundColor: Colors.white,
             iconTheme: const IconThemeData(color: Colors.white),
           ),
-          body: InteractiveViewer(
-            maxScale: 4,
-            child: Center(
-              child: Hero(
-                tag: 'photo-${message.id}',
-                child: AppImage(
-                  source: message.imageAsset,
-                  bytes: message.imageBytes,
-                  fit: BoxFit.contain,
+          body: message.type == MessageType.video
+              ? VideoView(media: message.media!)
+              : InteractiveViewer(
+                  maxScale: 4,
+                  child: Center(
+                    child: Hero(
+                      tag: 'photo-${message.id}',
+                      child: ChatPhoto(
+                        media: message.media!,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );

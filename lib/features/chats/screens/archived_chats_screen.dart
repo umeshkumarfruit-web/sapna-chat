@@ -25,7 +25,7 @@ class ArchivedChatsScreen extends ConsumerWidget {
             )
           : CenteredPage(
               child: ListView(
-                children: [for (final row in rows) ChatTile(row: row)],
+                children: [for (final chat in rows) ChatTile(chat: chat)],
               ),
             ),
     );
