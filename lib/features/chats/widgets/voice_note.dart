@@ -50,34 +50,38 @@ class _VoiceNoteState extends State<VoiceNote>
           onPressed: _toggle,
           icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
         ),
-        SizedBox(
-          width: 150,
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (_, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 3,
-              children: [
-                CustomPaint(
-                  size: const Size(double.infinity, 30),
-                  painter: _WavePainter(
-                    seed: widget.message.id.hashCode,
-                    progress: _controller.value,
-                    played: AppColors.primary,
-                    rest: context.palette.textPrimary.withValues(alpha: 0.28),
+        Flexible(
+          child: SizedBox(
+            width: 150,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (_, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 3,
+                children: [
+                  CustomPaint(
+                    size: const Size(double.infinity, 30),
+                    painter: _WavePainter(
+                      seed: widget.message.id.hashCode,
+                      progress: _controller.value,
+                      played: AppColors.primary,
+                      rest: context.palette.textPrimary.withValues(alpha: 0.28),
+                    ),
                   ),
-                ),
-                Text(
-                  DateLabels.duration(
-                    _controller.value == 0
-                        ? widget.message.voiceLength
-                        : widget.message.voiceLength * _controller.value,
+                  Text(
+                    DateLabels.duration(
+                      _controller.value == 0
+                          ? widget.message.voiceLength
+                          : widget.message.voiceLength * _controller.value,
+                    ),
+                    style: context.text.labelSmall?.copyWith(
+                      color: context.palette.textPrimary.withValues(
+                        alpha: 0.66,
+                      ),
+                    ),
                   ),
-                  style: context.text.labelSmall?.copyWith(
-                    color: context.palette.textPrimary.withValues(alpha: 0.66),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

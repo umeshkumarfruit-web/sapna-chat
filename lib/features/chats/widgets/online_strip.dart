@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/router/app_routes.dart';
-import '../../../models/contact_model.dart';
 import '../../../models/user_model.dart';
 import '../../../providers/app_providers.dart';
 import '../../../shared/widgets/app_avatar.dart';
-import '../../contacts/controllers/contacts_controller.dart';
+import '../controllers/chats_controller.dart';
 
-/// Friends who are online, led by my own avatar.
+/// People from the sample chats who are online, led by my own avatar. Real
+/// friends join it when chats become real.
 class OnlineStrip extends ConsumerWidget {
   const OnlineStrip({super.key});
 
@@ -18,10 +18,8 @@ class OnlineStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(currentUserProvider);
     final online = [
-      for (final contact
-          in ref.watch(contactsProvider).value ?? const <ContactModel>[])
-        if (contact.status == ContactStatus.friend && contact.user.isOnline)
-          contact.user,
+      for (final user in ref.watch(usersProvider).values)
+        if (user.isOnline && ref.watch(chatProvider(user.id)) != null) user,
     ];
     return SizedBox(
       height: 76 + MediaQuery.textScalerOf(context).scale(20),

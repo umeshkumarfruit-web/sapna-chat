@@ -80,23 +80,31 @@ class PresenceController extends Notifier<ConnectionStatus> {
   }
 }
 
-/// Live presence of one person, ready for the contacts phase.
-final userPresenceProvider = StreamProvider.autoDispose
-    .family<UserPresenceModel, String>((ref, userId) async* {
-      final presence = ref.watch(presenceRepositoryProvider);
-      await for (final online in presence.watch(userId)) {
-        DateTime? lastSeen;
-        if (!online) {
-          try {
-            lastSeen = (await presence.lastSeen([userId]))[userId];
-          } on AppException {
-            // Unknown is shown as offline without a time.
-          }
-        }
-        yield UserPresenceModel(
-          userId: userId,
-          isOnline: online,
-          lastSeenAt: lastSeen,
-        );
-      }
-    });
+/// Whether someone is online. Every widget that asks about the same person
+/// shares one channel, and it closes with the last of them. Ask only about
+/// people whose `canSeePresence` is true: the server refuses the rest.
+final userOnlineProvider = StreamProvider.autoDispose.family<bool, String>((
+  ref,
+  userId,
+) async* {
+  yield false;
+  // Rows that only fly past while scrolling never open a channel.
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  if (!ref.mounted) return;
+  yield* ref.read(presenceRepositoryProvider).watch(userId);
+});
+
+/// When someone was last here, or null when that is hidden or unknown.
+final lastSeenProvider = FutureProvider.autoDispose.family<DateTime?, String>((
+  ref,
+  userId,
+) async {
+  // Asked again when they leave.
+  if (ref.watch(userOnlineProvider(userId)).value ?? false) return null;
+  try {
+    final times = await ref.read(presenceRepositoryProvider).lastSeen([userId]);
+    return times[userId];
+  } on AppException {
+    return null;
+  }
+});

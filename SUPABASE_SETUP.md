@@ -13,11 +13,11 @@ With the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/g
 ```sh
 supabase login
 supabase link --project-ref your-project-ref
-supabase db push --dry-run   # lists 001 to 010, changes nothing
+supabase db push --dry-run   # lists 001 to 017, changes nothing
 supabase db push
 ```
 
-Without the CLI: open **SQL Editor** and run each file in `supabase/migrations` in order, 001 to 010. Pick one method. Files run by hand are not recorded, so a later `db push` would try to run them again.
+Without the CLI: open **SQL Editor** and run each file in `supabase/migrations` in order, 001 to 017. Pick one method. Files run by hand are not recorded, so a later `db push` would try to run them again.
 
 Then open **Advisors > Security**. It should show no table without RLS. Warnings that signed-in users can run the `SECURITY DEFINER` functions are expected: [SECURITY.md](SECURITY.md) explains each one.
 
@@ -55,7 +55,7 @@ Both files are ignored by Git. Never put the secret or `service_role` key in the
 ## Check it
 
 1. Create an account on a phone. A row appears in `profiles`, `user_settings` and `user_presence`.
-2. `supabase test db --linked` runs the 68 security checks in a transaction that is rolled back. Run it on the development project.
+2. `supabase test db --linked` runs the 167 security checks in a transaction that is rolled back. Run it on the development project.
 3. Run the live test in [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test).
 
 ## If something fails
@@ -64,5 +64,7 @@ Both files are ignored by Git. Never put the secret or `service_role` key in the
 |---|---|
 | "Connect Supabase" screen | The app was started without `--dart-define-from-file` |
 | "Sapna Chat cannot be reached right now" when sending a code | The SMS provider refused. See **Authentication > Logs** |
+| "Your contacts could not be loaded" | Migrations 011 to 017 did not run |
+| Requests appear only after a restart | Migration 017 did not run, or Realtime is off |
 | "Reconnecting..." that stays | Realtime is off, or migration 010 did not run |
 | Setup fails at the profile step | Migrations are missing or ran out of order |

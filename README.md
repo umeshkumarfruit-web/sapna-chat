@@ -1,6 +1,6 @@
 # Sapna Chat
 
-A white and orange messaging app built with Flutter. This is **Phase 2 of 10**: real accounts, profiles, settings, pictures and online status on Supabase. Chats, contacts, stories and calls still show sample data.
+A white and orange messaging app built with Flutter. This is **Phase 3 of 10**: real accounts, profiles, contacts, friend requests, people search and blocking on Supabase. Chats, stories and calls still show sample data.
 
 ![Account screens](docs/screenshots/phase2_account.png)
 
@@ -34,6 +34,8 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 
 ## Try these
 
+- **Find people:** Contacts > Find people. Search by username, name or a whole mobile number.
+- **Requests:** Contacts > Incoming and Sent. Both people see changes without refreshing.
 - **Message actions:** press and hold a message, or right-click on a computer. Swipe right to reply.
 - **Incoming call design:** Calls > More options > Preview incoming call.
 - **Theme:** Settings > Dark mode.
@@ -45,7 +47,7 @@ lib/
   main.dart, app.dart
   config/        app_config.dart: name, version, code timing
   core/          config, constants, errors, theme, router, utils, helpers
-  models/        user, settings, presence, chat, message, story, call
+  models/        user, contact, settings, presence, chat, message, story, call
   providers/     app_providers.dart: repositories and app-wide state
   services/
     supabase_service.dart
@@ -53,10 +55,11 @@ lib/
     mock/          sample data and mock implementations
     media_service.dart
   features/      splash, onboarding, authentication, home, chats,
-                 stories, calls, contacts, profile, settings, presence
+                 stories, calls, contacts, friend_requests, user_search,
+                 blocked_users, profile, settings, presence
   shared/        reusable widgets and components
 supabase/        config, migrations, database security tests
-test/            unit, account, user-flow, every-route and live tests
+test/            unit, account, contacts, user-flow, every-route and live tests
 tool/            generate_brand_assets.py: logo, icons, illustrations
 ```
 
@@ -67,14 +70,36 @@ Each feature owns its `screens`, `widgets` and `controllers`.
 | Real, from Supabase | Sample, until its phase |
 |---|---|
 | Login, session, logout | Chats and messages |
-| My profile, username, picture | Contacts, friend requests, blocking |
-| Theme, notification and privacy settings | Stories |
-| My online status and last seen | Calls |
-| Account deletion request | Other people's profiles and online dots |
+| My profile, username, picture | Stories |
+| Contacts, friend requests, search, blocking | Calls |
+| Other people's profiles, online status, last seen | People inside sample chats and calls |
+| Theme, notification and privacy settings | |
+| Account deletion request | |
 
 Real features follow one path: screen, then provider, then repository in `features/<name>/data`, then `services/supabase_service.dart`. Only repositories talk to Supabase, and they turn every failure into an `AppException` with a message for people.
 
 Sample features still use the interfaces in `services/repositories`. Replace their mock classes in later phases.
+
+## Contacts and friend requests
+
+**Migrations.** Phase 3 adds `011` to `017`: `friend_requests`, `friendships`, `blocked_users`, the `phone_discoverable` setting, search, and the Realtime trigger. Run `supabase db push`, or run the files by hand in order. Nothing in `001` to `010` changed.
+
+**Functions and access rules.** The app can only read its own rows in the three tables. Every change goes through a database function that locks the pair of people first, so two simultaneous taps cannot create two requests or two friendships. The functions are listed in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md), the rules in [SECURITY.md](SECURITY.md).
+
+**Realtime.** Each person listens to one private channel, `connections:<user id>`. Database triggers send an empty "changed" message there and the app reloads the list, also after every reconnect. In the dashboard, keep **Realtime > Settings > Allow public access** off. No table needs to be added to a publication.
+
+**Supabase configuration.** Besides the migrations, nothing new. `016` turns on the `pg_trgm` extension by itself.
+
+**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs the 167 database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
+
+**Known limitations**
+
+- A rejected person can ask again. Blocking stops that. There is a limit of 100 requests per day.
+- A friend's new name or picture appears after the next reload of the list, not at once.
+- Supabase checks access to a presence channel when it is joined and when the token is renewed. Someone you block while they are watching may see your online dot until then, at most an hour with the default settings.
+- Profile pictures are public files. Someone who saved the address can still open it after a block.
+- Searches of 2 letters read the whole profile table. Fine for thousands of people, not for millions.
+- There are no push notifications for requests yet.
 
 ## Documents
 
@@ -85,7 +110,9 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 | [STORAGE_SETUP.md](STORAGE_SETUP.md) | Profile pictures |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables and functions |
 | [SECURITY.md](SECURITY.md) | Access rules and launch checklist |
-| [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | What was tested, and what was not |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Put it online for free: GitHub Pages, Supabase, Google sign-in |
+| [PHASE_3_REPORT.md](PHASE_3_REPORT.md) | What was tested, and what was not |
+| [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | The same for Phase 2 |
 
 ## Design system
 

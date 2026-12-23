@@ -2,23 +2,30 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/config/supabase_config.dart';
 import '../../../core/errors/app_exceptions.dart';
 import '../../../services/supabase_service.dart';
 
-/// The signed-in account. The phone number is private to its owner.
+/// The signed-in account. Phone number and email are private to their owner.
 @immutable
 class AuthUser {
-  const AuthUser({required this.id, required this.phone});
+  const AuthUser({required this.id, required this.phone, this.email = ''});
 
   final String id;
+
+  /// Empty for people who sign in with Google.
   final String phone;
+  final String email;
 
   @override
   bool operator ==(Object other) =>
-      other is AuthUser && other.id == id && other.phone == phone;
+      other is AuthUser &&
+      other.id == id &&
+      other.phone == phone &&
+      other.email == email;
 
   @override
-  int get hashCode => Object.hash(id, phone);
+  int get hashCode => Object.hash(id, phone, email);
 }
 
 abstract interface class AuthRepository {
@@ -26,6 +33,9 @@ abstract interface class AuthRepository {
 
   /// Emits whenever someone signs in or out, or the session ends.
   Stream<AuthUser?> get changes;
+
+  /// Opens Google's page. [changes] reports the session once they are back.
+  Future<void> signInWithGoogle();
 
   /// Sends a code by SMS. With [createAccount] false, unknown numbers fail.
   Future<void> requestCode(String phone, {required bool createAccount});
@@ -51,6 +61,7 @@ class SupabaseAuthRepository implements AuthRepository {
     return AuthUser(
       id: user.id,
       phone: phone.isEmpty || phone.startsWith('+') ? phone : '+$phone',
+      email: user.email ?? '',
     );
   }
 
@@ -63,6 +74,18 @@ class SupabaseAuthRepository implements AuthRepository {
       // A failed background refresh is retried by the client. The session is
       // only over when a signed-out event says so.
       .handleError((Object _) {});
+
+  @override
+  Future<void> signInWithGoogle() => guardRequest(() async {
+    final opened = await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: kIsWeb
+          ? '${Uri.base.origin}${Uri.base.path}'
+          : SupabaseConfig.appCallback,
+      queryParams: const {'prompt': 'select_account'},
+    );
+    if (!opened) throw const AppException(AppErrorType.signInFailed);
+  });
 
   @override
   Future<void> requestCode(String phone, {required bool createAccount}) =>

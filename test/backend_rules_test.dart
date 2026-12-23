@@ -44,6 +44,15 @@ void main() {
     });
   });
 
+  test('only one-time codes from known addresses start a session', () {
+    bool ok(String uri) => SupabaseConfig.isSignInReturn(Uri.parse(uri));
+    expect(ok('https://someone.github.io/sapna-chat/?code=abc'), isTrue);
+    expect(ok('${SupabaseConfig.appCallback}?code=abc'), isTrue);
+    expect(ok('https://a.io/#access_token=x&refresh_token=y'), isFalse);
+    expect(ok('com.sapnachat.app://elsewhere?code=abc'), isFalse);
+    expect(ok('https://a.io/#/chats'), isFalse);
+  });
+
   group('AppException', () {
     AppErrorType type(Object error) => AppException.from(error).type;
 

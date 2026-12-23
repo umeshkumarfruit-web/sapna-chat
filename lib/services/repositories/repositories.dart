@@ -1,6 +1,5 @@
 import '../../models/call_model.dart';
 import '../../models/chat_model.dart';
-import '../../models/contact_model.dart';
 import '../../models/message_model.dart';
 import '../../models/story_model.dart';
 
@@ -18,10 +17,6 @@ abstract interface class StoryRepository {
 
 abstract interface class CallRepository {
   Future<List<CallModel>> fetchCalls();
-}
-
-abstract interface class ContactRepository {
-  Future<List<ContactModel>> fetchContacts();
 }
 
 /// Chats together with their messages, oldest message first.

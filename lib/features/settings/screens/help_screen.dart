@@ -23,8 +23,19 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'Why does nobody answer?',
-      'Your account is real, but chats, stories, calls and contacts still show '
-          'sample data. They connect to other people in later phases.',
+      'Your account and contacts are real, but chats, stories and calls still '
+          'show sample data. They connect to other people in later phases.',
+    ),
+    (
+      'How do I add a friend?',
+      'Open Contacts, choose Find people and search for their username, name '
+          'or mobile number. A number works only if its owner allows it under '
+          'Settings, Privacy.',
+    ),
+    (
+      'What happens when I block someone?',
+      'They cannot find you, see your profile or send you requests, and any '
+          'friendship ends. They are not told.',
     ),
     (
       'Where did my changes go?',

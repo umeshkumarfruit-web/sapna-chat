@@ -10,13 +10,19 @@ import 'package:sapna_chat/app.dart';
 import 'package:sapna_chat/core/config/supabase_config.dart';
 import 'package:sapna_chat/core/router/app_router.dart';
 import 'package:sapna_chat/features/authentication/data/auth_repository.dart';
+import 'package:sapna_chat/features/authentication/providers/auth_provider.dart';
+import 'package:sapna_chat/features/blocked_users/data/blocked_user_repository.dart';
+import 'package:sapna_chat/features/contacts/data/contact_repository.dart';
+import 'package:sapna_chat/features/friend_requests/data/friend_request_repository.dart';
 import 'package:sapna_chat/features/presence/data/presence_repository.dart';
 import 'package:sapna_chat/features/profile/data/profile_repository.dart';
 import 'package:sapna_chat/features/settings/data/settings_repository.dart';
+import 'package:sapna_chat/features/user_search/data/user_search_repository.dart';
 import 'package:sapna_chat/providers/app_providers.dart';
 import 'package:sapna_chat/services/media_service.dart';
 import 'package:sapna_chat/services/supabase_service.dart';
 
+import 'fake_people.dart';
 import 'fakes.dart';
 
 /// The screen sizes the app is checked on.
@@ -49,25 +55,38 @@ void appTest(String description, WidgetTesterCallback body) =>
     testWidgets(description, body, semanticsEnabled: !kIsWeb);
 
 class TestBackend {
-  TestBackend({bool signedIn = true, FakeProfiles? profiles, this.problem})
-    : auth = FakeAuth(user: signedIn ? FakeAuth.aarav : null),
-      profiles = profiles ?? FakeProfiles();
+  TestBackend({
+    bool signedIn = true,
+    FakeProfiles? profiles,
+    FakePeople? people,
+    this.problem,
+    this.phoneLogin = true,
+  }) : auth = FakeAuth(user: signedIn ? FakeAuth.aarav : null),
+       profiles = profiles ?? FakeProfiles(),
+       people = people ?? FakePeople.sample();
 
   final FakeAuth auth;
   final FakeProfiles profiles;
+  final FakePeople people;
   final FakeSettings settings = FakeSettings();
   final FakePresence presence = FakePresence();
   final FakeMedia media = FakeMedia(tinyPng);
   final ConfigurationProblem? problem;
+  final bool phoneLogin;
 
   ProviderContainer container() => ProviderContainer(
     overrides: [
       configurationProblemProvider.overrideWithValue(problem),
+      phoneLoginProvider.overrideWithValue(phoneLogin),
       authRepositoryProvider.overrideWithValue(auth),
       profileRepositoryProvider.overrideWithValue(profiles),
       settingsRepositoryProvider.overrideWithValue(settings),
       presenceRepositoryProvider.overrideWithValue(presence),
       mediaServiceProvider.overrideWithValue(media),
+      contactRepositoryProvider.overrideWithValue(people.contacts('u1')),
+      friendRequestRepositoryProvider.overrideWithValue(people.requests('u1')),
+      blockedUserRepositoryProvider.overrideWithValue(people.blocks('u1')),
+      userSearchRepositoryProvider.overrideWithValue(people.search('u1')),
     ],
   );
 }

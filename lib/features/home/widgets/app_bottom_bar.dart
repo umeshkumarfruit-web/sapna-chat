@@ -5,7 +5,7 @@ import '../../../core/constants/app_dimens.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../shared/widgets/pressable.dart';
 import '../../chats/controllers/chats_controller.dart';
-import '../../contacts/controllers/contacts_controller.dart';
+import '../../friend_requests/providers/friend_requests_provider.dart';
 import 'home_destinations.dart';
 import 'nav_badge.dart';
 

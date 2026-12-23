@@ -11,6 +11,7 @@ import '../../features/authentication/screens/profile_unavailable_screen.dart';
 import '../../features/authentication/screens/setup_required_screen.dart';
 import '../../features/authentication/screens/signup_screen.dart';
 import '../../features/authentication/screens/username_screen.dart';
+import '../../features/blocked_users/screens/blocked_contacts_screen.dart';
 import '../../features/calls/screens/call_screen.dart';
 import '../../features/calls/screens/calls_screen.dart';
 import '../../features/chats/screens/archived_chats_screen.dart';
@@ -27,7 +28,6 @@ import '../../features/settings/screens/about_screen.dart';
 import '../../features/settings/screens/account_screen.dart';
 import '../../features/settings/screens/appearance_screen.dart';
 import '../../features/settings/screens/archive_settings_screen.dart';
-import '../../features/settings/screens/blocked_contacts_screen.dart';
 import '../../features/settings/screens/chat_history_screen.dart';
 import '../../features/settings/screens/delete_account_screen.dart';
 import '../../features/settings/screens/help_screen.dart';
@@ -41,6 +41,7 @@ import '../../features/stories/screens/story_create_screen.dart';
 import '../../features/stories/screens/story_viewer_screen.dart';
 import '../../features/stories/screens/text_story_screen.dart';
 import '../../features/stories/screens/updates_screen.dart';
+import '../../features/user_search/screens/find_people_screen.dart';
 import '../../models/call_model.dart';
 import '../../shared/widgets/state_views.dart';
 import '../extensions/context_extensions.dart';
@@ -139,6 +140,7 @@ List<RouteBase> buildRoutes() {
       ],
     ),
     page(AppRoutes.archived, const ArchivedChatsScreen()),
+    page(AppRoutes.findPeople, const FindPeopleScreen()),
     GoRoute(
       path: '/user/:userId',
       builder: (_, state) =>

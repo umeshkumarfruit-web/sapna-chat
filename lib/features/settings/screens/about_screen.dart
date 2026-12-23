@@ -34,7 +34,7 @@ class AboutScreen extends StatelessWidget {
           const SettingsTile(
             icon: Icons.new_releases_outlined,
             title: AppConfig.version,
-            subtitle: 'Version, Phase 2',
+            subtitle: 'Version, Phase 3',
           ),
           SettingsTile(
             icon: Icons.article_outlined,

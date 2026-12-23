@@ -19,6 +19,19 @@ enum ConfigurationProblem {
 
 abstract final class SupabaseConfig {
   static const String avatarsBucket = 'avatars';
+
+  /// Where Google sign-in returns to in the Android and iOS apps. Must match
+  /// AndroidManifest.xml, Info.plist and the redirect URLs in Supabase.
+  static const String appCallback = 'com.sapnachat.app://login-callback';
+
+  /// Accepts only one-time codes, which work solely on the device that asked
+  /// for them. A link can therefore never sign someone in to another account.
+  static bool isSignInReturn(Uri uri) =>
+      uri.queryParameters.containsKey('code') &&
+      (uri.scheme == 'https' ||
+          uri.scheme == 'http' ||
+          uri.toString().startsWith('$appCallback?'));
+
   static const int maxAvatarBytes = 5 * 1024 * 1024;
 
   /// Returns null when [url] and [key] are safe to use.

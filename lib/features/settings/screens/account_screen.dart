@@ -6,6 +6,7 @@ import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../providers/app_providers.dart';
 import '../../../shared/components/settings_group.dart';
+import '../../authentication/providers/auth_provider.dart';
 import '../widgets/settings_page.dart';
 
 class AccountScreen extends ConsumerWidget {
@@ -14,6 +15,7 @@ class AccountScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
+    final email = ref.watch(authProvider.select((s) => s.user?.email)) ?? '';
     return SettingsPage(
       title: 'Account information',
       children: [
@@ -31,13 +33,20 @@ class AccountScreen extends ConsumerWidget {
               subtitle: 'Username',
               onTap: () => context.push(AppRoutes.profileEdit),
             ),
-            SettingsTile(
-              icon: Icons.phone_outlined,
-              title: user.phone,
-              subtitle: 'Mobile number, only you can see it',
-              onTap: () =>
-                  AppFeedback.comingLater(context, 'Changing your number'),
-            ),
+            if (user.phone.isNotEmpty)
+              SettingsTile(
+                icon: Icons.phone_outlined,
+                title: user.phone,
+                subtitle: 'Mobile number, only you can see it',
+                onTap: () =>
+                    AppFeedback.comingLater(context, 'Changing your number'),
+              )
+            else if (email.isNotEmpty)
+              SettingsTile(
+                icon: Icons.mail_outline_rounded,
+                title: email,
+                subtitle: 'Google account, only you can see it',
+              ),
           ],
         ),
         SettingsGroup(

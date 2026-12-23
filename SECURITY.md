@@ -13,6 +13,9 @@ The app is treated as untrusted. Anyone can take the publishable key out of it a
 | Devices | Read, add, rename, remove | Nothing | Nothing |
 | Username history | Read | Nothing | Nothing |
 | Deletion requests | Read, create, cancel | Nothing | Nothing |
+| Friend requests | Read those sent or received. Change through functions | Nothing | Nothing |
+| Friendships | Read own. Remove through `remove_friend` | Nothing | Nothing |
+| Blocks | The blocker reads own, changes through functions | Nothing, not even the blocked person | Nothing |
 | Avatar files | List, add, replace, delete | Open by address | Open by address |
 
 Two layers protect each table: grants limit the columns, row level security limits the rows.
@@ -21,13 +24,23 @@ Two layers protect each table: grants limit the columns, row level security limi
 
 They exist only in `auth.users`, which the API does not expose. No table, function or channel returns one, and the app shows a number only to its owner.
 
+Search can find a person by number only if they turned on **Find me by mobile number**, and only with the whole number. The answer contains their profile, not the number. Someone who tries many numbers can still learn which of them belong to people who opted in.
+
 ## SECURITY DEFINER functions
 
 They run with the owner's rights, so they are kept small: each takes the caller from `auth.uid()`, uses an empty `search_path`, and can be run only by signed-in people. Supabase's advisor lists them as warnings. That is expected.
 
 ## Live presence
 
-Each person has one private Realtime channel, `presence:<user id>`. Only they can announce on it. Only people allowed to see their last seen can listen. "My contacts" counts as nobody until friends exist.
+Each person has one private Realtime channel, `presence:<user id>`. Only they can announce on it. Only people allowed to see their last seen can listen. "My contacts" means friends. A block closes it for both people.
+
+## Friend requests and blocks
+
+- The app has no insert, update or delete right on the three tables. The functions take the caller from the session, never from a parameter.
+- Only the receiver can accept or reject, only the sender can cancel. Any other attempt gets the same answer as a request that does not exist.
+- Each function locks the pair of people first. Unique indexes are the second safeguard.
+- A blocked person does not find the blocker, cannot open their profile, and gets "not available" when they send a request: the same answer as for an account that does not exist. They may still guess it, because a friendship disappears.
+- `connections:<user id>` carries empty messages. Only its owner can listen, and the app cannot send on it.
 
 ## Keys
 

@@ -13,6 +13,9 @@ abstract final class EnvironmentConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
+  /// Needs a paid SMS provider in Supabase, so it is off unless asked for.
+  static const bool phoneLogin = bool.fromEnvironment('PHONE_LOGIN');
+
   static AppEnvironment get environment => _environment == 'production'
       ? AppEnvironment.production
       : AppEnvironment.development;

@@ -3,9 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sapna_chat/core/router/app_routes.dart';
 import 'package:sapna_chat/features/chats/controllers/chats_controller.dart';
-import 'package:sapna_chat/features/contacts/controllers/contacts_controller.dart';
 import 'package:sapna_chat/features/stories/controllers/stories_controller.dart';
-import 'package:sapna_chat/models/contact_model.dart';
 
 import 'helpers/test_app.dart';
 
@@ -166,31 +164,6 @@ void main() {
     await tester.tap(find.text('Share'));
     await app.settle();
     expect(find.textContaining('2 stories'), findsOneWidget);
-    await app.close();
-  });
-
-  appTest('accept, reject and send friend requests', (tester) async {
-    final app = await startApp(tester, at: AppRoutes.contacts);
-    ContactStatus status(String id) => app.container
-        .read(contactsProvider)
-        .value!
-        .firstWhere((c) => c.user.id == id)
-        .status;
-    await tester.tap(find.text('Requests (2)'));
-    await app.settle(600);
-    await tester.tap(find.byTooltip('Reject Vikram'));
-    await tester.pump();
-    await tester.tap(find.text('Accept'));
-    await app.settle(600);
-    expect(status('tara'), ContactStatus.friend);
-    expect(status('vikram'), ContactStatus.none);
-    expect(find.text('No pending requests'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '00182');
-    await app.settle(300);
-    expect(find.text('Nikhil Rao'), findsOneWidget, reason: 'found by number');
-    await tester.tap(find.text('Add friend'));
-    await app.settle(300);
-    expect(status('nikhil'), ContactStatus.requestSent);
     await app.close();
   });
 

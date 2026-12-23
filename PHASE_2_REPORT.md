@@ -78,4 +78,4 @@ Bugs these found, now fixed: logout crashed, going offline was reported late, so
 - If a phone loses power, last seen can be up to 5 minutes old.
 - Login reveals whether a number has an account. [SECURITY.md](SECURITY.md) explains why, and lists the other trade-offs.
 
-Phase 3 has not been started.
+Phase 3 is described in [PHASE_3_REPORT.md](PHASE_3_REPORT.md).

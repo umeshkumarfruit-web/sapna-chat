@@ -16,6 +16,7 @@ abstract final class AppRoutes {
   static const String updates = '/updates';
   static const String calls = '/calls';
   static const String contacts = '/contacts';
+  static const String findPeople = '/contacts/find';
   static const String archived = '/archived';
 
   static const String storyCreate = '/story/new';

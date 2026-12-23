@@ -2,14 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../models/contact_model.dart';
 import '../../chats/controllers/chats_controller.dart';
-import '../controllers/contacts_controller.dart';
+import '../controllers/contact_actions_controller.dart';
 
-/// Opens the chat with [userId], or explains why there is none yet.
+/// Opens the sample chat with [userId], or explains why there is none yet.
 void openChat(BuildContext context, WidgetRef ref, String userId) {
   if (ref.read(chatProvider(userId)) == null) {
     AppFeedback.comingLater(context, 'Starting a new chat');
@@ -18,7 +19,66 @@ void openChat(BuildContext context, WidgetRef ref, String userId) {
   }
 }
 
-/// The buttons that fit a contact's current status.
+/// Asks first when [action] is hard to undo, runs it, and says how it went.
+Future<void> runContactAction(
+  BuildContext context,
+  WidgetRef ref,
+  ContactAction action,
+  ContactModel contact,
+) async {
+  final name = contact.user.firstName;
+  // The row that was tapped may be gone when the answer arrives.
+  final page = Navigator.of(context, rootNavigator: true).context;
+  final actions = ref.read(contactActionsProvider.notifier);
+  final question = switch (action) {
+    ContactAction.remove => (
+      title: 'Remove $name?',
+      message:
+          'You will no longer be friends. You can send a new request later.',
+      action: 'Remove',
+    ),
+    ContactAction.block => (
+      title: 'Block $name?',
+      message:
+          '$name cannot find you or send you requests. If you are friends, '
+          'that ends too.',
+      action: 'Block',
+    ),
+    _ => null,
+  };
+  if (question != null &&
+      !await AppFeedback.confirm(
+        context,
+        title: question.title,
+        message: question.message,
+        action: question.action,
+        destructive: true,
+      )) {
+    return;
+  }
+
+  String message;
+  IconData? icon = Icons.check_circle_outline_rounded;
+  try {
+    if (!await actions.run(action, contact)) return;
+    message = switch (action) {
+      ContactAction.send => 'Friend request sent to $name.',
+      ContactAction.accept => 'You and $name are now friends.',
+      ContactAction.reject => 'Request rejected.',
+      ContactAction.cancel => 'Request cancelled.',
+      ContactAction.remove => '$name was removed from your contacts.',
+      ContactAction.block => '$name is blocked.',
+      ContactAction.unblock => '$name is unblocked.',
+    };
+  } on AppException catch (error) {
+    message = error.message;
+    icon = null;
+  }
+  if (page.mounted) AppFeedback.show(page, message, icon: icon);
+}
+
+/// The compact buttons beside a person in a list: only what fits the current
+/// connection.
 class ContactActions extends ConsumerWidget {
   const ContactActions({required this.contact, super.key});
 
@@ -26,8 +86,25 @@ class ContactActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final contacts = ref.read(contactsProvider.notifier);
-    final id = contact.user.id;
+    final name = contact.user.firstName;
+    final isBusy = ref.watch(
+      contactActionsProvider.select((ids) => ids.contains(contact.user.id)),
+    );
+    if (isBusy) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: SizedBox.square(
+          dimension: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.4,
+            semanticsLabel: 'Saving',
+            color: context.colors.primary,
+          ),
+        ),
+      );
+    }
+    void run(ContactAction action) =>
+        runContactAction(context, ref, action, contact);
     final compact = FilledButton.styleFrom(
       minimumSize: const Size(0, 44),
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -36,48 +113,61 @@ class ContactActions extends ConsumerWidget {
         fontWeight: FontWeight.w700,
       ),
     );
+    final quiet = compact.copyWith(
+      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+      foregroundColor: WidgetStatePropertyAll(context.palette.textPrimary),
+    );
     return switch (contact.status) {
-      ContactStatus.friend => IconButton(
-        tooltip: 'Message ${contact.user.firstName}',
-        color: context.palette.accentText,
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
-        onPressed: () => openChat(context, ref, id),
+      ContactStatus.friend => PopupMenuButton<ContactAction>(
+        tooltip: 'Options for $name',
+        icon: const Icon(Icons.more_vert_rounded),
+        onSelected: run,
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            onTap: () => context.push(AppRoutes.user(contact.user.id)),
+            child: const Text('View profile'),
+          ),
+          const PopupMenuItem(
+            value: ContactAction.remove,
+            child: Text('Remove friend'),
+          ),
+          PopupMenuItem(
+            value: ContactAction.block,
+            child: Text('Block', style: TextStyle(color: context.colors.error)),
+          ),
+        ],
       ),
-      ContactStatus.none => FilledButton.icon(
-        style: compact,
-        icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-        label: const Text('Add friend'),
-        onPressed: () {
-          contacts.sendRequest(id);
-          AppFeedback.show(
-            context,
-            'Preview only. ${contact.user.firstName} was not contacted.',
-          );
-        },
+      ContactStatus.none => IconButton.filled(
+        tooltip: 'Add $name as a friend',
+        style: IconButton.styleFrom(foregroundColor: Colors.white),
+        icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+        onPressed: () => run(ContactAction.send),
       ),
       ContactStatus.requestSent => OutlinedButton(
-        style: compact.copyWith(
-          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-          foregroundColor: WidgetStatePropertyAll(context.palette.textPrimary),
-        ),
-        onPressed: () => contacts.cancelRequest(id),
-        child: const Text('Cancel request'),
+        style: quiet,
+        onPressed: () => run(ContactAction.cancel),
+        child: const Text('Cancel'),
       ),
       ContactStatus.requestReceived => Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
           IconButton.outlined(
-            tooltip: 'Reject ${contact.user.firstName}',
+            tooltip: 'Reject $name',
             icon: const Icon(Icons.close_rounded, size: 20),
-            onPressed: () => contacts.reject(id),
+            onPressed: () => run(ContactAction.reject),
           ),
           FilledButton(
             style: compact,
-            onPressed: () => contacts.accept(id),
+            onPressed: () => run(ContactAction.accept),
             child: const Text('Accept'),
           ),
         ],
+      ),
+      ContactStatus.blocked => OutlinedButton(
+        style: quiet,
+        onPressed: () => run(ContactAction.unblock),
+        child: const Text('Unblock'),
       ),
     };
   }

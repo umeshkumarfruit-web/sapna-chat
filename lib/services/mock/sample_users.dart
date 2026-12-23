@@ -1,5 +1,4 @@
 import '../../core/constants/app_assets.dart';
-import '../../models/contact_model.dart';
 import '../../models/user_model.dart';
 
 /// Invented people for frontend previews. The numbers use a prefix that is not
@@ -117,17 +116,4 @@ abstract final class SampleUsers {
       ),
     ];
   }
-
-  static List<ContactModel> contacts() => [
-    for (final user in others())
-      ContactModel(
-        user: user,
-        status: switch (user.id) {
-          'tara' || 'vikram' => ContactStatus.requestReceived,
-          'farhan' => ContactStatus.requestSent,
-          'nikhil' => ContactStatus.none,
-          _ => ContactStatus.friend,
-        },
-      ),
-  ];
 }

@@ -31,6 +31,7 @@ class UserSettingsModel {
     this.lastSeen = Audience.contacts,
     this.photo = Audience.everyone,
     this.readReceipts = true,
+    this.phoneDiscoverable = false,
   });
 
   factory UserSettingsModel.fromRow(Map<String, dynamic> row) =>
@@ -40,6 +41,7 @@ class UserSettingsModel {
         lastSeen: Audience.parse(row['last_seen_visibility']),
         photo: Audience.parse(row['profile_photo_visibility']),
         readReceipts: row['read_receipts_enabled'] == true,
+        phoneDiscoverable: row['phone_discoverable'] == true,
       );
 
   final ThemeChoice theme;
@@ -48,12 +50,16 @@ class UserSettingsModel {
   final Audience photo;
   final bool readReceipts;
 
+  /// Lets people who know the whole mobile number find this account.
+  final bool phoneDiscoverable;
+
   Map<String, Object> toRow() => {
     'theme': theme.name,
     'notification_enabled': notificationsEnabled,
     'last_seen_visibility': lastSeen.name,
     'profile_photo_visibility': photo.name,
     'read_receipts_enabled': readReceipts,
+    'phone_discoverable': phoneDiscoverable,
   };
 
   UserSettingsModel copyWith({
@@ -62,11 +68,13 @@ class UserSettingsModel {
     Audience? lastSeen,
     Audience? photo,
     bool? readReceipts,
+    bool? phoneDiscoverable,
   }) => UserSettingsModel(
     theme: theme ?? this.theme,
     notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
     lastSeen: lastSeen ?? this.lastSeen,
     photo: photo ?? this.photo,
     readReceipts: readReceipts ?? this.readReceipts,
+    phoneDiscoverable: phoneDiscoverable ?? this.phoneDiscoverable,
   );
 }

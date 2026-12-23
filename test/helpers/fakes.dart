@@ -37,6 +37,12 @@ class FakeAuth implements AuthRepository {
   }
 
   @override
+  Future<void> signInWithGoogle() async {
+    if (failure case final type?) throw AppException(type);
+    emit(const AuthUser(id: 'u1', phone: '', email: 'aarav@example.com'));
+  }
+
+  @override
   Future<void> requestCode(String phone, {required bool createAccount}) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (failure case final type?) throw AppException(type);

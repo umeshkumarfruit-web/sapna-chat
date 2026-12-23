@@ -19,8 +19,9 @@ abstract final class SupabaseService {
       await Supabase.initialize(
         url: EnvironmentConfig.supabaseUrl,
         publishableKey: EnvironmentConfig.supabasePublishableKey,
-        // Sign-in uses codes, so links must never start a session.
-        authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+        authOptions: const FlutterAuthClientOptions(
+          detectSessionInUriPredicate: SupabaseConfig.isSignInReturn,
+        ),
         debug: false,
       );
       return null;

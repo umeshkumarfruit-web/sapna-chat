@@ -2,7 +2,7 @@
 abstract final class AppConfig {
   static const String appName = 'Sapna Chat';
   static const String tagline = 'Where every hello feels close';
-  static const String version = '2.0.0';
+  static const String version = '3.0.0';
   static const String supportEmail = 'support@example.com';
 
   static const int otpLength = 6;
@@ -12,6 +12,10 @@ abstract final class AppConfig {
   static const Duration otpLifetime = Duration(minutes: 5);
 
   static const Duration lastSeenInterval = Duration(minutes: 5);
+
+  /// How long search waits for the next key before it asks the server.
+  static const Duration searchDelay = Duration(milliseconds: 350);
+  static const int searchPageSize = 20;
 
   /// How long mock repositories take to answer, so loading states are visible.
   static const Duration mockLatency = Duration(milliseconds: 700);

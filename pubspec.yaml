@@ -1,7 +1,7 @@
 name: sapna_chat
-description: Sapna Chat - a white and orange messaging app. Phase 2, Supabase backend.
+description: Sapna Chat - a white and orange messaging app. Phase 3, contacts and friend requests.
 publish_to: 'none'
-version: 2.0.0+2
+version: 3.0.0+3
 
 environment:
   sdk: ^3.13.0
@@ -22,7 +22,6 @@ dependencies:
   material_ui: ^1.14.0
   permission_handler: ^13.1.1
   supabase_flutter: ^2.18.6
-
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:

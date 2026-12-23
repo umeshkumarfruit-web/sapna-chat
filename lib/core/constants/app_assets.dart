@@ -1,6 +1,7 @@
 abstract final class AppAssets {
   static const String logoMark = 'assets/images/logo_mark.svg';
   static const String logoMarkWhite = 'assets/images/logo_mark_white.svg';
+  static const String googleMark = 'assets/images/google_g.svg';
 
   static const String onboardingConnect =
       'assets/images/onboarding/connect.svg';

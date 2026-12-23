@@ -75,6 +75,49 @@ void main() {
     await app.close();
   });
 
+  appTest('Google alone signs in, and the email stands in for a number', (
+    tester,
+  ) async {
+    final app = await startApp(
+      tester,
+      at: AppRoutes.login,
+      backend: TestBackend(signedIn: false, phoneLogin: false),
+    );
+    expect(find.text('Mobile number'), findsNothing);
+    app.backend.auth.failure = AppErrorType.signInFailed;
+    await tester.tap(find.text('Continue with Google'));
+    await app.settle(300);
+    expect(find.text(AppErrorType.signInFailed.message), findsOneWidget);
+    app.backend.auth.failure = null;
+    await tester.tap(find.text('Continue with Google'));
+    await app.settle();
+    expect(app.location, AppRoutes.chats);
+    for (final route in [AppRoutes.profile, AppRoutes.settingsAccount]) {
+      await app.go(route);
+      expect(find.text('aarav@example.com'), findsOneWidget, reason: route);
+    }
+    await app.go(AppRoutes.settingsPrivacy);
+    expect(find.text('Find me by mobile number'), findsNothing);
+    await app.close();
+  });
+
+  appTest('a new Google account accepts the terms first', (tester) async {
+    final app = await startApp(
+      tester,
+      at: AppRoutes.signup,
+      backend: TestBackend(signedIn: false, phoneLogin: false),
+    );
+    await tester.tap(find.text('Continue with Google'));
+    await app.settle(300);
+    expect(app.container.read(authProvider).isSignedIn, isFalse);
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.tap(find.text('Continue with Google'));
+    await app.settle();
+    expect(app.container.read(authProvider).isSignedIn, isTrue);
+    await app.close();
+  });
+
   appTest('login refuses unknown numbers and wrong codes', (tester) async {
     final app = await startApp(
       tester,
@@ -291,7 +334,7 @@ void main() {
     await tester.tap(find.text('Read receipts'));
     await app.settle(300);
     expect(find.text(AppErrorType.network.message), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     await app.close();
   });
 

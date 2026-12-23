@@ -8,7 +8,8 @@ import '../../../shared/components/choice_sheet.dart';
 import '../../../shared/components/settings_group.dart';
 import '../../../shared/widgets/async_view.dart';
 import '../../../shared/widgets/preview_note.dart';
-import '../controllers/settings_controller.dart';
+import '../../authentication/providers/auth_provider.dart';
+import '../../blocked_users/providers/blocked_users_provider.dart';
 import '../providers/user_settings_provider.dart';
 import '../widgets/save_setting.dart';
 import '../widgets/settings_page.dart';
@@ -56,7 +57,7 @@ class PrivacyScreen extends ConsumerWidget {
     WidgetRef ref,
     UserSettingsModel settings,
   ) {
-    final blocked = ref.watch(settingsProvider.select((s) => s.blockedIds));
+    final blocked = ref.watch(blockedUsersProvider).value;
     return [
       SettingsGroup(
         title: 'Who can see',
@@ -104,15 +105,37 @@ class PrivacyScreen extends ConsumerWidget {
           SettingsTile(
             icon: Icons.block_rounded,
             title: 'Blocked contacts',
-            subtitle: blocked.isEmpty ? 'None' : '${blocked.length} blocked',
+            subtitle: switch (blocked?.length) {
+              null => null,
+              0 => 'None',
+              final count => '$count blocked',
+            },
             onTap: () => context.push(AppRoutes.settingsBlocked),
           ),
         ],
       ),
+      SettingsGroup(
+        title: 'Finding you',
+        children: [
+          if (ref.watch(authProvider).user?.phone.isNotEmpty ?? false)
+            SettingsSwitch(
+              icon: Icons.person_search_rounded,
+              title: 'Find me by mobile number',
+              subtitle:
+                  'For people who know your whole number. It is not shown.',
+              value: settings.phoneDiscoverable,
+              onChanged: (value) => saveSetting(
+                context,
+                ref,
+                (s) => s.copyWith(phoneDiscoverable: value),
+              ),
+            ),
+        ],
+      ),
       const SizedBox(height: 16),
       const PreviewNote(
-        'Saved to your account. "My contacts" hides the detail from everyone '
-        'until friends arrive. Blocking is still a preview.',
+        '"My contacts" means the people you are friends with. People you '
+        'block see neither your photo nor your last seen.',
       ),
     ];
   }

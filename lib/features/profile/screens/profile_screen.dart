@@ -13,6 +13,7 @@ import '../../../providers/app_providers.dart';
 import '../../../shared/components/settings_group.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/centered_page.dart';
+import '../../authentication/providers/auth_provider.dart';
 import '../providers/profile_provider.dart';
 import '../widgets/my_avatar_editor.dart';
 import '../widgets/share_profile_sheet.dart';
@@ -31,6 +32,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
+    final email = ref.watch(authProvider.select((s) => s.user?.email)) ?? '';
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
@@ -118,11 +120,18 @@ class ProfileScreen extends ConsumerWidget {
               SettingsGroup(
                 title: 'Details',
                 children: [
-                  SettingsTile(
-                    icon: Icons.phone_outlined,
-                    title: user.phone,
-                    subtitle: 'Mobile number, only you can see it',
-                  ),
+                  if (user.phone.isNotEmpty)
+                    SettingsTile(
+                      icon: Icons.phone_outlined,
+                      title: user.phone,
+                      subtitle: 'Mobile number, only you can see it',
+                    )
+                  else if (email.isNotEmpty)
+                    SettingsTile(
+                      icon: Icons.mail_outline_rounded,
+                      title: email,
+                      subtitle: 'Google account, only you can see it',
+                    ),
                   SettingsTile(
                     icon: Icons.qr_code_2_rounded,
                     title: 'My QR code',

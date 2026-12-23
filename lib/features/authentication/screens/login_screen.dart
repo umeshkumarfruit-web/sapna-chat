@@ -8,6 +8,7 @@ import '../../../core/router/app_routes.dart';
 import '../../../shared/widgets/preview_note.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
+import '../widgets/google_button.dart';
 import '../widgets/phone_form.dart';
 
 class LoginScreen extends ConsumerWidget {
@@ -16,28 +17,43 @@ class LoginScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notice = ref.watch(authProvider.select((state) => state.notice));
+    final hasPhone = ref.watch(phoneLoginProvider);
     return AuthScaffold(
       showLogo: true,
-      title: 'Welcome back',
-      message: 'Log in with your mobile number. We send you a one-time code.',
+      title: hasPhone ? 'Welcome back' : 'Welcome',
+      message: hasPhone
+          ? 'Log in with your mobile number. We send you a one-time code.'
+          : 'Use your Google account to log in or to create your profile.',
       children: [
         if (notice != null) ...[
           PreviewNote(notice),
           const SizedBox(height: AppSpace.lg),
         ],
-        const PhoneForm(isNewAccount: false, buttonLabel: 'Send code'),
-        const SizedBox(height: AppSpace.lg),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('New to Sapna Chat?', style: context.text.bodyMedium),
-            TextButton(
-              onPressed: () => context.push(AppRoutes.signup),
-              child: const Text('Create account'),
-            ),
-          ],
-        ),
+        if (!hasPhone) ...[
+          const GoogleButton(),
+          const SizedBox(height: AppSpace.lg),
+          Text(
+            'By continuing you accept the terms and privacy policy.',
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall,
+          ),
+        ] else ...[
+          const PhoneForm(isNewAccount: false, buttonLabel: 'Send code'),
+          const SizedBox(height: AppSpace.md),
+          const GoogleButton(),
+          const SizedBox(height: AppSpace.md),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('New to Sapna Chat?', style: context.text.bodyMedium),
+              TextButton(
+                onPressed: () => context.push(AppRoutes.signup),
+                child: const Text('Create account'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

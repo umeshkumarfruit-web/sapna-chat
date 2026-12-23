@@ -1,17 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/helpers/app_feedback.dart';
+import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
+import '../widgets/google_button.dart';
 import '../widgets/phone_form.dart';
 
-class SignupScreen extends StatefulWidget {
+class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({super.key});
 
   @override
-  State<SignupScreen> createState() => _SignupScreenState();
+  ConsumerState<SignupScreen> createState() => _SignupScreenState();
 }
 
-class _SignupScreenState extends State<SignupScreen> {
+class _SignupScreenState extends ConsumerState<SignupScreen> {
   bool _accepted = false;
 
   bool _canSubmit() {
@@ -25,9 +28,11 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) => AuthScaffold(
     canGoBack: true,
     title: 'Create your account',
-    message:
-        'Start with your mobile number. We confirm it with a one-time '
-        'code and never show it to other people.',
+    message: ref.watch(phoneLoginProvider)
+        ? 'Start with your mobile number. We confirm it with a one-time '
+              'code and never show it to other people.'
+        : 'Start with your Google account. We never show your email to other '
+              'people.',
     children: [
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
@@ -37,11 +42,15 @@ class _SignupScreenState extends State<SignupScreen> {
         title: const Text('I accept the terms and privacy policy'),
       ),
       const SizedBox(height: 10),
-      PhoneForm(
-        isNewAccount: true,
-        buttonLabel: 'Create account',
-        canSubmit: _canSubmit,
-      ),
+      if (ref.watch(phoneLoginProvider)) ...[
+        PhoneForm(
+          isNewAccount: true,
+          buttonLabel: 'Create account',
+          canSubmit: _canSubmit,
+        ),
+        const SizedBox(height: 14),
+      ],
+      GoogleButton(canSubmit: _canSubmit),
     ],
   );
 }

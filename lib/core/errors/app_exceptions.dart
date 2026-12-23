@@ -12,6 +12,7 @@ enum AppErrorType {
   invalidPhone('That mobile number is not valid. Check it and try again.'),
   accountNotFound('No account uses this number yet. Create one first.'),
   smsFailed('The code could not be sent. Try again in a few minutes.'),
+  signInFailed('Google sign-in could not be opened. Try again.'),
   signInDisabled('Signing in by phone is switched off right now.'),
   otpInvalid('That code is not right, or it has expired.'),
   otpExpired('That code has expired. Ask for a new one.'),
@@ -26,6 +27,15 @@ enum AppErrorType {
   imageTooLarge('That photo is over 5 MB. Choose a smaller one.'),
   uploadFailed('The photo could not be uploaded. Try again.'),
   requestExists('You have already asked to delete this account.'),
+  friendRequestPending('You have already sent this person a request.'),
+  friendRequestReceived(
+    'This person has already sent you a request. You can accept it.',
+  ),
+  friendRequestGone('This request is no longer open.'),
+  friendRequestLimit('You sent many requests today. Try again tomorrow.'),
+  alreadyFriends('You are already friends.'),
+  userUnavailable('This person is not available.'),
+  userBlocked('You blocked this person. Unblock them first.'),
   database('Your changes could not be saved. Try again.'),
   unknown('Something went wrong. Try again.');
 
@@ -107,7 +117,15 @@ class AppException implements Exception {
       'username_taken' => AppErrorType.usernameTaken,
       'username_reserved' => AppErrorType.usernameReserved,
       'username_invalid' || 'username_required' => AppErrorType.usernameInvalid,
-      'display_name_invalid' => AppErrorType.profileInvalid,
+      'display_name_invalid' ||
+      'profile_incomplete' => AppErrorType.profileInvalid,
+      'request_pending' => AppErrorType.friendRequestPending,
+      'request_received' => AppErrorType.friendRequestReceived,
+      'request_unavailable' => AppErrorType.friendRequestGone,
+      'request_limit' => AppErrorType.friendRequestLimit,
+      'already_friends' => AppErrorType.alreadyFriends,
+      'user_unavailable' => AppErrorType.userUnavailable,
+      'user_blocked' => AppErrorType.userBlocked,
       'profile_missing' || 'not_authenticated' => AppErrorType.sessionExpired,
       _ => null,
     };

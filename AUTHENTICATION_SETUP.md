@@ -1,6 +1,8 @@
 # Authentication setup
 
-Login is by mobile number and a one-time code from Supabase Auth. There are no passwords. Codes are created, stored as hashes and checked by Supabase Auth, never by the app or the app's own tables.
+People sign in with Google: see [DEPLOYMENT.md](DEPLOYMENT.md#2-google-sign-in). This page is about the second way, which is off unless the app is built with `--dart-define=PHONE_LOGIN=true`.
+
+It uses the mobile number and a one-time code from Supabase Auth. There are no passwords. Codes are created, stored as hashes and checked by Supabase Auth, never by the app or the app's own tables.
 
 ## 1. Choose an SMS provider
 
@@ -71,4 +73,6 @@ flutter test test/backend/live_backend_test.dart \
   --dart-define=TEST_OTP=123456
 ```
 
-Without these values it is skipped.
+Then run `test/backend/live_connections_test.dart` with the same values: search, requests, friends, blocks and Realtime. Run the two one after the other, because they share the accounts.
+
+Without these values both are skipped.

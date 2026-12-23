@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../config/app_config.dart';
+import '../../../core/config/environment_config.dart';
 import '../../../core/errors/app_exceptions.dart';
 import '../../../services/supabase_service.dart';
 
@@ -38,6 +39,11 @@ class CodeRequest {
 
 final authProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
+);
+
+/// Whether the login pages offer codes by SMS beside Google.
+final phoneLoginProvider = Provider<bool>(
+  (ref) => EnvironmentConfig.phoneLogin,
 );
 
 final codeRequestProvider =

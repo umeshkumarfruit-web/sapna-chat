@@ -23,7 +23,6 @@ class SettingsState {
     this.vibrate = true,
     this.sound = AlertSound.dream,
     this.keepArchived = true,
-    this.blockedIds = const {'vikram'},
   });
 
   final ChatWallpaper wallpaper;
@@ -33,7 +32,6 @@ class SettingsState {
   final bool vibrate;
   final AlertSound sound;
   final bool keepArchived;
-  final Set<String> blockedIds;
 
   SettingsState copyWith({
     ChatWallpaper? wallpaper,
@@ -43,7 +41,6 @@ class SettingsState {
     bool? vibrate,
     AlertSound? sound,
     bool? keepArchived,
-    Set<String>? blockedIds,
   }) => SettingsState(
     wallpaper: wallpaper ?? this.wallpaper,
     messageAlerts: messageAlerts ?? this.messageAlerts,
@@ -52,7 +49,6 @@ class SettingsState {
     vibrate: vibrate ?? this.vibrate,
     sound: sound ?? this.sound,
     keepArchived: keepArchived ?? this.keepArchived,
-    blockedIds: blockedIds ?? this.blockedIds,
   );
 }
 
@@ -68,10 +64,4 @@ class SettingsController extends Notifier<SettingsState> {
 
   void update(SettingsState Function(SettingsState current) change) =>
       state = change(state);
-
-  void toggleBlocked(String userId) => update((s) {
-    final ids = {...s.blockedIds};
-    if (!ids.remove(userId)) ids.add(userId);
-    return s.copyWith(blockedIds: ids);
-  });
 }
