@@ -182,6 +182,28 @@ void main() {
     await app.close();
   });
 
+  appTest('a profile works without a picture', (tester) async {
+    final app = await startApp(
+      tester,
+      at: AppRoutes.profileSetup,
+      backend: TestBackend(
+        profiles: FakeProfiles(user: FakeProfiles.unfinished),
+        phoneLogin: false,
+      ),
+    );
+    await tester.enterText(find.byType(TextField).first, 'Naina Rao');
+    await tester.enterText(find.byType(TextField).last, 'New here');
+    await tester.tap(find.text('Continue'));
+    await app.settle();
+    expect(app.location, AppRoutes.usernameSetup);
+    await tester.tap(find.text('@naina_rao'));
+    await app.settle(800);
+    await tester.tap(find.text('Start chatting'));
+    await app.settle();
+    expect(app.location, AppRoutes.chats);
+    await app.close();
+  });
+
   appTest('registration sets up a complete profile', (tester) async {
     final app = await startApp(
       tester,
@@ -211,7 +233,6 @@ void main() {
 
     await tester.tap(find.text('Continue'));
     await app.settle(300);
-    expect(find.text('Add a profile picture'), findsOneWidget);
     expect(find.text('Enter your name'), findsOneWidget);
     expect(find.text('Write a few words'), findsOneWidget);
 

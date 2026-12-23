@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_dimens.dart';
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/utils/image_rules.dart';
@@ -31,7 +32,6 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen>
   final _name = TextEditingController();
   final _about = TextEditingController();
   Uint8List? _photo;
-  bool _isPhotoMissing = false;
 
   @override
   void dispose() {
@@ -43,24 +43,13 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen>
   void _pick(Uint8List bytes) {
     try {
       ImageRules.requireAvatar(bytes);
-      setState(() {
-        _photo = bytes;
-        _isPhotoMissing = false;
-      });
+      setState(() => _photo = bytes);
     } on AppException catch (error) {
       AppFeedback.show(context, error.message);
     }
   }
 
   Future<void> _continue() async {
-    final hasPhoto =
-        _photo != null || ref.read(profileDraftProvider)?.avatarPath != null;
-    setState(() => _isPhotoMissing = !hasPhoto);
-    if (!hasPhoto) {
-      setState(() => hasTried = true);
-      formKey.currentState?.validate();
-      return;
-    }
     final photo = _photo;
     final saved = await submit(
       () => ref
@@ -88,8 +77,12 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen>
           onPicked: _pick,
         ),
       ),
-      if (_isPhotoMissing)
-        const FormMessage('Add a profile picture', isCentered: true),
+      const SizedBox(height: AppSpace.sm),
+      Text(
+        'Photo is optional. You can add it later.',
+        textAlign: TextAlign.center,
+        style: context.text.bodySmall,
+      ),
       const SizedBox(height: AppSpace.xl),
       Form(
         key: formKey,
