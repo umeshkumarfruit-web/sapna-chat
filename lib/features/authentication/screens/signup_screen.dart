@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/helpers/app_feedback.dart';
+import '../../../shared/widgets/legal_links.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/google_button.dart';
@@ -41,6 +42,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         onChanged: (value) => setState(() => _accepted = value ?? false),
         title: const Text('I accept the terms and privacy policy'),
       ),
+      const LegalLinks(),
       const SizedBox(height: 10),
       if (ref.watch(phoneLoginProvider)) ...[
         PhoneForm(

@@ -12,9 +12,10 @@ Create a project and run the migrations: [SUPABASE_SETUP.md](SUPABASE_SETUP.md),
 
 1. In [Google Cloud](https://console.cloud.google.com/auth/overview), create a project and fill in the consent screen as an **External** app.
 2. Under **Clients**, create a **Web application** client. Its authorized redirect URI is `https://your-project-ref.supabase.co/auth/v1/callback`.
-3. Under **Audience**, choose **Publish app**. Until then only listed test users can sign in.
-4. In Supabase, open **Authentication > Sign In / Providers > Google**, turn it on and paste the client ID and the client secret. The secret belongs only there.
-5. In **Authentication > URL Configuration**, set the site URL to `https://your-name.github.io/sapna-chat/` and add these redirect URLs:
+3. Under **Branding**, add the home page, `privacy.html` and `terms.html` of your site. Change their text in `web/` and `AppConfig.website` if you run your own copy.
+4. Under **Audience**, choose **Publish app**. Until then only listed test users can sign in.
+5. In Supabase, open **Authentication > Sign In / Providers > Google**, turn it on and paste the client ID and the client secret. The secret belongs only there.
+6. In **Authentication > URL Configuration**, set the site URL to `https://your-name.github.io/sapna-chat/` and add these redirect URLs:
    - `https://your-name.github.io/sapna-chat/`
    - `com.sapnachat.app://login-callback`
 

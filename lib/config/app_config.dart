@@ -2,6 +2,8 @@
 abstract final class AppConfig {
   static const String appName = 'Sapna Chat';
   static const String tagline = 'Where every hello feels close';
+  static const String website =
+      'https://umeshkumarfruit-web.github.io/sapna-chat/';
   static const String version = '3.0.0';
   static const String supportEmail = 'support@example.com';
 

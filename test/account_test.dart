@@ -84,6 +84,7 @@ void main() {
       backend: TestBackend(signedIn: false, phoneLogin: false),
     );
     expect(find.text('Mobile number'), findsNothing);
+    expect(find.text('Privacy policy'), findsOneWidget);
     app.backend.auth.failure = AppErrorType.signInFailed;
     await tester.tap(find.text('Continue with Google'));
     await app.settle(300);

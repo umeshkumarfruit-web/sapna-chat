@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_dimens.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/router/app_routes.dart';
+import '../../../shared/widgets/legal_links.dart';
 import '../../../shared/widgets/preview_note.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
@@ -37,6 +38,7 @@ class LoginScreen extends ConsumerWidget {
             textAlign: TextAlign.center,
             style: context.text.bodySmall,
           ),
+          const LegalLinks(),
         ] else ...[
           const PhoneForm(isNewAccount: false, buttonLabel: 'Send code'),
           const SizedBox(height: AppSpace.md),
