@@ -115,7 +115,7 @@ class TestBackend {
       messageRepositoryProvider.overrideWithValue(chats.messages('u1')),
       chatMediaRepositoryProvider.overrideWithValue(chats.media),
       callRepositoryProvider.overrideWithValue(calls.of('u1')),
-      callPeerProvider.overrideWithValue(calls.devices('u1')),
+      callDeviceProvider.overrideWithValue(calls.devices('u1')),
       storyRepositoryProvider.overrideWithValue(stories),
       pushServiceProvider.overrideWithValue(push),
       pushTokenRepositoryProvider.overrideWithValue(pushTokens),

@@ -15,15 +15,15 @@ import 'helpers/fake_calls.dart';
 import 'helpers/fakes.dart';
 import 'helpers/test_app.dart';
 
-/// The phone of Naina, the friend on the other end.
+/// The phone of a friend on the other end.
 class _Phone {
-  _Phone(FakeCalls server)
+  _Phone(FakeCalls server, [String user = 'p-naina'])
     : container = ProviderContainer(
         overrides: [
-          userIdProvider.overrideWithValue('p-naina'),
+          userIdProvider.overrideWithValue(user),
           settingsRepositoryProvider.overrideWithValue(FakeSettings()),
-          callRepositoryProvider.overrideWithValue(server.of('p-naina')),
-          callPeerProvider.overrideWithValue(server.devices('p-naina')),
+          callRepositoryProvider.overrideWithValue(server.of(user)),
+          callDeviceProvider.overrideWithValue(server.devices(user)),
           callRingerProvider.overrideWithValue(FakeRinger()),
         ],
       ) {
@@ -47,7 +47,7 @@ void main() {
   }
 
   ActiveCall? mine(TestApp app) => app.container.read(callProvider);
-  FakeCallPeer device(String user) => backend.calls.peers[user]!.last;
+  FakeCallDevice device(String user) => backend.calls.peers[user]!.last;
 
   Future<TestApp> talking(
     WidgetTester tester, {
@@ -277,6 +277,130 @@ void main() {
     await app.settle(600);
     expect(find.text('Accept'), findsNothing);
     expect(backend.calls.statuses.last, CallStatus.active);
+    await app.close();
+  });
+
+  /// The friends that Aarav can add, with their phones.
+  List<_Phone> addFriends(List<String> users) {
+    for (final user in users) {
+      backend.people.friendships.add((user, 'u1'));
+    }
+    return [for (final user in users) _Phone(backend.calls, user)]
+      ..forEach((phone) => addTearDown(phone.container.dispose));
+  }
+
+  Future<void> add(WidgetTester tester, TestApp app, String name) async {
+    await tester.tap(find.byTooltip('Add people'));
+    await app.settle(600);
+    await tester.tap(find.widgetWithText(ListTile, name));
+    await app.settle(800);
+  }
+
+  List<CallPhase> phases(ActiveCall? call) => [
+    for (final person in call!.people) person.phase,
+  ];
+
+  for (final button in ['Audio call', 'Video call']) {
+    appTest('people can be added: $button', (tester) async {
+      final [omar, sana, leela] = addFriends(['p-omar', 'p-sana', 'p-leela']);
+      final app = await talking(tester, button: button);
+      await add(tester, app, 'Omar Farooq');
+      expect(find.textContaining('Calling…'), findsOneWidget);
+      expect(omar.call?.phase, CallPhase.incoming);
+      expect(omar.call?.peer.name, 'Aarav Sharma');
+      expect(omar.call?.isGroup, isTrue);
+
+      omar.calls.accept().ignore();
+      await app.settle(3000);
+      const both = [CallPhase.connected, CallPhase.connected];
+      expect(phases(mine(app)), both);
+      expect(phases(naina.call), both);
+      expect(phases(omar.call), both);
+      expect(find.text('You'), findsOneWidget);
+      expect(
+        find.text('their picture'),
+        button == 'Video call' ? findsNWidgets(2) : findsNothing,
+      );
+      // Nobody was disconnected for it.
+      expect(device('u1').peers.map((peer) => peer.offers), [1, 1]);
+
+      omar.calls.toggleMicrophone();
+      await app.settle(300);
+      expect(find.bySemanticsLabel('Microphone off'), findsOneWidget);
+
+      await add(tester, app, 'Sana Qureshi');
+      sana.calls.accept().ignore();
+      await app.settle(3000);
+      expect(phases(sana.call), [...both, CallPhase.connected]);
+      expect(find.byTooltip('Add people'), findsNothing);
+      expect(leela.call, isNull);
+
+      // The person who began the call leaves, and the others go on.
+      await tester.tap(find.byIcon(Icons.call_end_rounded));
+      await app.settle(600);
+      expect(mine(app), isNull);
+      expect(phases(naina.call), both);
+      expect(naina.call?.news, 'Aarav left the call');
+      omar.calls.hangUp();
+      await app.settle(600);
+      expect(naina.call?.phase, CallPhase.connected);
+      expect(naina.call?.peer.name, 'Sana Qureshi');
+      sana.calls.hangUp();
+      await app.settle(600);
+      expect(naina.call?.notice, 'Call ended');
+      await app.close();
+    });
+  }
+
+  appTest('an added person can decline, and be added again', (tester) async {
+    final [omar] = addFriends(['p-omar']);
+    final app = await talking(tester);
+    await add(tester, app, 'Omar Farooq');
+    omar.calls.hangUp();
+    await app.settle(600);
+    expect(find.text('Omar declined'), findsOneWidget);
+    expect(mine(app)?.phase, CallPhase.connected);
+    expect(mine(app)?.isGroup, isFalse);
+
+    for (var i = 0; i < 2; i++) {
+      await app.settle(4000);
+      await add(tester, app, 'Omar Farooq');
+      omar.calls.accept().ignore();
+      await app.settle(3000);
+      expect(phases(mine(app)), [CallPhase.connected, CallPhase.connected]);
+      omar.calls.hangUp();
+      await app.settle(600);
+      expect(find.text('Omar left the call'), findsWidgets);
+    }
+    expect(mine(app)?.phase, CallPhase.connected);
+    await app.close();
+  });
+
+  appTest('someone in another call cannot be added', (tester) async {
+    addFriends(['p-omar']);
+    backend.people.friendships.add(('p-omar', 'p-sana'));
+    final app = await talking(tester);
+    backend.calls.ring('p-sana', 'p-omar', CallType.audio).ignore();
+    await app.settle(300);
+    await add(tester, app, 'Omar Farooq');
+    expect(find.text(AppErrorType.personBusy.message), findsOneWidget);
+    expect(mine(app)?.phase, CallPhase.connected);
+    await app.close();
+  });
+
+  appTest('one lost connection does not end a group call', (tester) async {
+    final [omar] = addFriends(['p-omar']);
+    final app = await talking(tester);
+    await add(tester, app, 'Omar Farooq');
+    omar.calls.accept().ignore();
+    await app.settle(3000);
+    backend.calls.isLossy = true;
+    device('u1').report(PeerConnection.failed);
+    await app.settle(300);
+    expect(find.textContaining('Reconnecting…'), findsOneWidget);
+    await tester.pump(CallController.connectTime);
+    await app.settle(300);
+    expect(phases(mine(app)), [CallPhase.connected, CallPhase.reconnecting]);
     await app.close();
   });
 

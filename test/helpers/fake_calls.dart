@@ -9,21 +9,61 @@ import 'package:sapna_chat/models/call_model.dart';
 
 import 'fake_people.dart';
 
+class _Seat {
+  _Seat(this.user, this.position, this.invitedBy, this.status, {this.joinedAt});
+
+  final String user;
+  final int position;
+  String? invitedBy;
+  CallStatus status;
+  String? joinedAt;
+
+  bool get isLive =>
+      status == CallStatus.ringing || status == CallStatus.active;
+}
+
 class _Row {
-  _Row(this.id, this.caller, this.callee, this.type, this.status, this.at);
+  _Row(this.id, String caller, String callee, this.type, this.status, this.at) {
+    seats
+      ..add(_Seat(caller, 0, null, CallStatus.active, joinedAt: 'start'))
+      ..add(_Seat(callee, 1, caller, CallStatus.ringing));
+    if (!isLive) {
+      seats[0].status = CallStatus.ended;
+      seats[1].status = status == CallStatus.ended ? status : CallStatus.missed;
+    }
+  }
 
   final String id;
-  final String caller;
-  final String callee;
   final CallType type;
   CallStatus status;
   final DateTime at;
   Duration length = Duration.zero;
+  final List<_Seat> seats = [];
   final Set<String> hiddenFor = {};
 
   bool get isLive =>
       status == CallStatus.ringing || status == CallStatus.active;
-  bool has(String user) => caller == user || callee == user;
+  _Seat? seat(String user) => seats.where((s) => s.user == user).firstOrNull;
+  bool isLiveFor(String user) => seat(user)?.isLive ?? false;
+
+  /// Over when nobody is left to talk to.
+  void settle() {
+    final talking = seats.where((s) => s.status == CallStatus.active).length;
+    if (talking > 1 ||
+        talking == 1 && seats.where((s) => s.isLive).length > 1) {
+      return;
+    }
+    status = status == CallStatus.active
+        ? CallStatus.ended
+        : seats.any((s) => s.status == CallStatus.declined)
+        ? CallStatus.declined
+        : CallStatus.missed;
+    for (final seat in seats.where((s) => s.isLive)) {
+      seat.status = seat.status == CallStatus.active
+          ? CallStatus.ended
+          : CallStatus.missed;
+    }
+  }
 }
 
 /// The call part of the small server in memory, with the rules of the database
@@ -61,7 +101,8 @@ class FakeCalls {
   final Map<String, FakeCallLink> _links = {};
 
   /// The devices of each person, newest last.
-  final Map<String, List<FakeCallPeer>> peers = {};
+  final Map<String, List<FakeCallDevice>> peers = {};
+  int _joins = 0;
 
   /// Signals are lost while this is true.
   bool isLossy = false;
@@ -79,23 +120,42 @@ class FakeCalls {
 
   CallRepository of(String me) => _Repository(this, me);
 
-  CallPeer Function() devices(String me) => () {
-    final peer = FakeCallPeer(this);
+  CallDevice Function() devices(String me) => () {
+    final peer = FakeCallDevice(this);
     peers.putIfAbsent(me, () => []).add(peer);
     return peer;
   };
 
   CallModel _view(_Row row, String me) {
-    final peer = row.caller == me ? row.callee : row.caller;
+    final mine = row.seat(me)!;
+    final peer = mine.invitedBy ?? row.seats[1].user;
     return CallModel(
       id: row.id,
       peer: people.users[peer]!,
       type: row.type,
-      isCaller: row.caller == me,
-      status: row.status,
+      isCaller: mine.position == 0,
+      status: mine.isLive
+          ? mine.status == CallStatus.ringing
+                ? mine.status
+                : row.status
+          : mine.position == 0 && !row.isLive || row.status == CallStatus.busy
+          ? row.status
+          : mine.status,
       startedAt: row.at,
       duration: row.length,
       canCall: _areFriends(me, peer),
+      position: mine.position,
+      joinedAt: mine.joinedAt,
+      members: [
+        for (final seat in row.seats)
+          if (seat.user != me)
+            CallMember(
+              user: people.users[seat.user]!,
+              status: seat.status,
+              position: seat.position,
+              joinedAt: seat.joinedAt,
+            ),
+      ],
     );
   }
 
@@ -103,12 +163,13 @@ class FakeCalls {
       people.friendships.any((f) => {f.$1, f.$2}.containsAll([a, b]));
 
   void _tell(_Row row) {
-    _channels[row.caller]?.add(row.id);
-    _channels[row.callee]?.add(row.id);
+    for (final seat in row.seats) {
+      _channels[seat.user]?.add(row.id);
+    }
   }
 
   _Row _find(String id, String me) => _rows.firstWhere(
-    (row) => row.id == id && row.has(me),
+    (row) => row.id == id && row.seat(me) != null,
     orElse: () => throw const AppException(AppErrorType.callUnavailable),
   );
 
@@ -134,8 +195,8 @@ class _Repository implements CallRepository {
   Future<List<CallModel>> fetchAll({DateTime? before}) => _reply(
     () => [
       for (final row in server._rows)
-        if (row.has(me) &&
-            !row.isLive &&
+        if (row.seat(me) != null &&
+            !row.isLiveFor(me) &&
             !row.hiddenFor.contains(me) &&
             (before == null || row.at.isBefore(before)))
           server._view(row, me),
@@ -145,7 +206,7 @@ class _Repository implements CallRepository {
   @override
   Future<CallModel?> fetch(String callId) => _reply(() {
     final row = server._rows
-        .where((row) => row.id == callId && row.has(me))
+        .where((row) => row.id == callId && row.seat(me) != null)
         .firstOrNull;
     return row == null ? null : server._view(row, me);
   });
@@ -153,7 +214,7 @@ class _Repository implements CallRepository {
   @override
   Future<CallModel?> ringing() => _reply(() {
     final row = server._rows
-        .where((r) => r.callee == me && r.status == CallStatus.ringing)
+        .where((r) => r.seat(me)?.status == CallStatus.ringing)
         .firstOrNull;
     return row == null ? null : server._view(row, me);
   });
@@ -164,10 +225,10 @@ class _Repository implements CallRepository {
         if (!server._areFriends(me, userId)) {
           throw const AppException(AppErrorType.callingUnavailable);
         }
-        if (server._rows.any((row) => row.isLive && row.has(me))) {
+        if (server._rows.any((row) => row.isLiveFor(me))) {
           throw const AppException(AppErrorType.alreadyCalling);
         }
-        final isBusy = server._rows.any((row) => row.isLive && row.has(userId));
+        final isBusy = server._rows.any((row) => row.isLiveFor(userId));
         final row = _Row(
           callId,
           me,
@@ -184,10 +245,38 @@ class _Repository implements CallRepository {
   @override
   Future<CallModel> accept(String callId) => _reply(() {
     final row = server._find(callId, me);
-    if (row.callee != me || row.status != CallStatus.ringing) {
+    final mine = row.seat(me)!;
+    if (mine.status != CallStatus.ringing) {
       throw const AppException(AppErrorType.callUnavailable);
     }
+    mine
+      ..status = CallStatus.active
+      ..joinedAt = 'join ${++server._joins}';
     row.status = CallStatus.active;
+    server._tell(row);
+    return server._view(row, me);
+  });
+
+  @override
+  Future<CallModel> invite(String callId, String userId) => _reply(() {
+    final row = server._find(callId, me);
+    if (!server._areFriends(me, userId)) {
+      throw const AppException(AppErrorType.callingUnavailable);
+    }
+    if (row.seats.where((seat) => seat.isLive).length >= 4) {
+      throw const AppException(AppErrorType.callFull);
+    }
+    if (server._rows.any((row) => row.isLiveFor(userId))) {
+      throw const AppException(AppErrorType.personBusy);
+    }
+    final seat = row.seat(userId);
+    if (seat == null) {
+      row.seats.add(_Seat(userId, row.seats.length, me, CallStatus.ringing));
+    } else {
+      seat
+        ..status = CallStatus.ringing
+        ..invitedBy = me;
+    }
     server._tell(row);
     return server._view(row, me);
   });
@@ -195,12 +284,12 @@ class _Repository implements CallRepository {
   @override
   Future<CallModel> end(String callId) => _reply(() {
     final row = server._find(callId, me);
-    if (row.isLive) {
-      row.status = row.status == CallStatus.active
+    final mine = row.seat(me)!;
+    if (mine.isLive) {
+      mine.status = mine.status == CallStatus.active
           ? CallStatus.ended
-          : row.callee == me
-          ? CallStatus.declined
-          : CallStatus.missed;
+          : CallStatus.declined;
+      row.settle();
       server._tell(row);
     }
     return server._view(row, me);
@@ -221,7 +310,7 @@ class _Repository implements CallRepository {
   Future<List<Map<String, dynamic>>> relays(String callId) async {
     // Like the real function: only for a call that is known and not over.
     final isLive = server._rows.any(
-      (row) => row.id == callId && row.has(me) && row.isLive,
+      (row) => row.id == callId && row.isLiveFor(me),
     );
     await Future<void>.delayed(server.relayDelay);
     return [
@@ -257,7 +346,7 @@ class FakeCallLink implements CallLink {
   Stream<CallSignal> get signals => _signals.stream;
 
   @override
-  bool send(CallSignal signal) {
+  bool send(CallSignal signal, {bool isGroup = false}) {
     if (server.isLossy) return true;
     for (final MapEntry(:key, :value) in server._links.entries) {
       if (key.startsWith('$callId/') && value.me != me) {
@@ -274,30 +363,21 @@ class FakeCallLink implements CallLink {
   }
 }
 
-/// A device that is connected as soon as both descriptions and one way to reach
-/// the other side are known, like a real one.
-class FakeCallPeer implements CallPeer {
-  FakeCallPeer(this.server);
+class FakeCallDevice implements CallDevice {
+  FakeCallDevice(this.server);
 
   final FakeCalls server;
-  final _connection = StreamController<PeerConnection>.broadcast();
-  final _candidates = StreamController<Map<String, dynamic>>.broadcast();
+  final List<FakeCallPeer> peers = [];
   List<Map<String, dynamic>> relays = const [];
-  int offers = 0;
-  int restarts = 0;
   bool isMicOn = true;
   bool isSpeakerOn = false;
   bool isClosed = false;
-  bool _hasLocal = false;
-  bool _hasRemote = false;
   bool _hasVideo = false;
 
-  void report(PeerConnection event) => _connection.add(event);
+  int get offers => peers.last.offers;
+  int get restarts => peers.last.restarts;
+  void report(PeerConnection event) => peers.last.report(event);
 
-  @override
-  Stream<PeerConnection> get connection => _connection.stream;
-  @override
-  Stream<Map<String, dynamic>> get candidates => _candidates.stream;
   @override
   bool get hasCamera => _hasVideo;
 
@@ -310,8 +390,46 @@ class FakeCallPeer implements CallPeer {
   }
 
   @override
-  Future<void> connect({List<Map<String, dynamic>> relays = const []}) async =>
-      this.relays = relays;
+  Future<CallPeer> connect({
+    List<Map<String, dynamic>> relays = const [],
+  }) async {
+    this.relays = relays;
+    final peer = FakeCallPeer();
+    peers.add(peer);
+    return peer;
+  }
+
+  @override
+  void setMicrophone({required bool on}) => isMicOn = on;
+  @override
+  void setCamera({required bool on}) {}
+  @override
+  Future<void> flipCamera({required bool front}) async {}
+  @override
+  Future<void> setSpeaker({required bool on}) async => isSpeakerOn = on;
+  @override
+  Widget view({bool mirror = false}) => const Text('my picture');
+  @override
+  Future<void> close() async => isClosed = true;
+}
+
+/// Connected as soon as both descriptions and one way to reach the other side
+/// are known, like a real one.
+class FakeCallPeer implements CallPeer {
+  final _connection = StreamController<PeerConnection>.broadcast();
+  final _candidates = StreamController<Map<String, dynamic>>.broadcast();
+  int offers = 0;
+  int restarts = 0;
+  bool isClosed = false;
+  bool _hasLocal = false;
+  bool _hasRemote = false;
+
+  void report(PeerConnection event) => _connection.add(event);
+
+  @override
+  Stream<PeerConnection> get connection => _connection.stream;
+  @override
+  Stream<Map<String, dynamic>> get candidates => _candidates.stream;
 
   void _described() {
     _hasLocal = true;
@@ -347,17 +465,7 @@ class FakeCallPeer implements CallPeer {
   }
 
   @override
-  void setMicrophone({required bool on}) => isMicOn = on;
-  @override
-  void setCamera({required bool on}) {}
-  @override
-  Future<void> flipCamera({required bool front}) async {}
-  @override
-  Future<void> setSpeaker({required bool on}) async => isSpeakerOn = on;
-
-  @override
-  Widget view({required bool local, bool mirror = false}) =>
-      Text(local ? 'my picture' : 'their picture');
+  Widget view() => const Text('their picture');
 
   @override
   Future<void> close() async {

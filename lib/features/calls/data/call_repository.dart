@@ -24,6 +24,9 @@ abstract interface class CallRepository {
   Future<CallModel> start(String callId, String userId, CallType type);
   Future<CallModel> accept(String callId);
 
+  /// Rings a friend to join the running call.
+  Future<CallModel> invite(String callId, String userId);
+
   /// Hangs up, declines or gives up, whichever fits.
   Future<CallModel> end(String callId);
   Future<CallModel> keepAlive(String callId);
@@ -42,12 +45,13 @@ abstract interface class CallRepository {
 
 typedef CallSignal = Map<String, dynamic>;
 
-/// The private channel on which two devices arrange their connection.
+/// The private channel on which the devices arrange their connections.
 abstract interface class CallLink {
   Stream<CallSignal> get signals;
 
-  /// False when the channel is not open. The signal is then lost.
-  bool send(CallSignal signal);
+  /// False when the channel is not open. The signal is then lost. Apps before
+  /// 5.3 know calls of two only, so [isGroup] keeps other signals from them.
+  bool send(CallSignal signal, {bool isGroup = false});
   Future<void> close();
 }
 
@@ -67,6 +71,18 @@ class SupabaseCallRepository implements CallRepository {
       json['peer_id'] as String,
       json['peer'] as Map<String, dynamic>?,
     ),
+    members: [
+      for (final item in json['members'] as List<dynamic>)
+        if (item case final Map<String, dynamic> member)
+          CallMember.fromJson(
+            member,
+            readPeer(
+              _client,
+              member['id'] as String,
+              member['peer'] as Map<String, dynamic>?,
+            ),
+          ),
+    ],
   );
 
   Future<CallModel?> _maybe(String name, [Map<String, Object?>? params]) =>
@@ -112,6 +128,10 @@ class SupabaseCallRepository implements CallRepository {
   @override
   Future<CallModel> accept(String callId) =>
       _one('accept_call', {'call_id': callId});
+
+  @override
+  Future<CallModel> invite(String callId, String userId) =>
+      _one('invite_to_call', {'call_id': callId, 'target': userId});
 
   @override
   Future<CallModel> end(String callId) => _one('end_call', {'call_id': callId});
@@ -177,20 +197,20 @@ class SupabaseCallRepository implements CallRepository {
 
 class _SupabaseCallLink implements CallLink {
   _SupabaseCallLink(this._client, String callId) {
+    void receive(Map<String, dynamic> message) {
+      final body = message['payload'] ?? message;
+      if (body is Map && !_signals.isClosed) {
+        _signals.add(Map<String, dynamic>.from(body));
+      }
+    }
+
     _channel = _client
         .channel(
           'call:$callId',
           opts: const RealtimeChannelConfig(private: true),
         )
-        .onBroadcast(
-          event: 'signal',
-          callback: (message) {
-            final body = message['payload'] ?? message;
-            if (body is Map && !_signals.isClosed) {
-              _signals.add(Map<String, dynamic>.from(body));
-            }
-          },
-        )
+        .onBroadcast(event: 'signal', callback: receive)
+        .onBroadcast(event: 'group', callback: receive)
         .subscribe((status, _) {
           _isOpen = status == RealtimeSubscribeStatus.subscribed;
         });
@@ -205,9 +225,14 @@ class _SupabaseCallLink implements CallLink {
   Stream<CallSignal> get signals => _signals.stream;
 
   @override
-  bool send(CallSignal signal) {
+  bool send(CallSignal signal, {bool isGroup = false}) {
     if (!_isOpen) return false;
-    unawaited(_channel.sendBroadcastMessage(event: 'signal', payload: signal));
+    unawaited(
+      _channel.sendBroadcastMessage(
+        event: isGroup ? 'group' : 'signal',
+        payload: signal,
+      ),
+    );
     return true;
   }
 

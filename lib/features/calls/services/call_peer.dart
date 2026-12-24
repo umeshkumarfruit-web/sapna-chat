@@ -9,18 +9,31 @@ import '../../../core/errors/app_exceptions.dart';
 
 enum PeerConnection { connected, interrupted, failed }
 
-/// The sound and picture side of one call: microphone, camera and the direct
-/// connection to the other device.
-abstract interface class CallPeer {
+/// Microphone, camera and speaker of this device during one call.
+abstract interface class CallDevice {
   /// Asks for the microphone, and for the camera in a video call. A call
   /// without a usable camera goes on without one.
   Future<void> openMedia({required bool video});
 
-  /// Prepares the connection. [relays] carry sound and picture when the two
-  /// networks do not allow a direct way.
-  Future<void> connect({List<Map<String, dynamic>> relays = const []});
+  /// Prepares the connection to one other person. [relays] carry sound and
+  /// picture when the two networks do not allow a direct way.
+  Future<CallPeer> connect({List<Map<String, dynamic>> relays = const []});
 
   bool get hasCamera;
+  void setMicrophone({required bool on});
+  void setCamera({required bool on});
+  Future<void> flipCamera({required bool front});
+  Future<void> setSpeaker({required bool on});
+
+  /// The own picture.
+  Widget view({bool mirror = false});
+
+  /// Close the peers first.
+  Future<void> close();
+}
+
+/// The direct connection to the device of one other person.
+abstract interface class CallPeer {
   Stream<PeerConnection> get connection;
 
   /// Ways to reach this device, for the other one.
@@ -33,43 +46,39 @@ abstract interface class CallPeer {
   Future<void> acceptAnswer(String sdp);
   Future<void> addCandidate(Map<String, dynamic> candidate);
 
-  void setMicrophone({required bool on});
-  void setCamera({required bool on});
-  Future<void> flipCamera({required bool front});
-  Future<void> setSpeaker({required bool on});
-
-  Widget view({required bool local, bool mirror = false});
+  /// The picture of the other person.
+  Widget view();
   Future<void> close();
 }
 
-final callPeerProvider = Provider<CallPeer Function()>(
-  (ref) => WebRtcCallPeer.new,
+final callDeviceProvider = Provider<CallDevice Function()>(
+  (ref) => WebRtcCallDevice.new,
 );
 
 /// Phones switch between earpiece and speaker. Browsers leave it to the system.
 final canSwitchSpeakerProvider = Provider<bool>((ref) => !kIsWeb);
 
-class WebRtcCallPeer implements CallPeer {
-  /// Free public servers that only tell a device its own internet address.
-  /// Sound and picture never pass through them.
-  static const Map<String, dynamic> _addressServers = {
-    'urls': ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'],
-  };
+/// Each step on its own: the camera must stop even if another step fails.
+Future<void> _attempt(Future<void> Function() step) async {
+  try {
+    await step();
+  } on Object catch (error) {
+    debugPrint('Closing a call: ${error.runtimeType}');
+  }
+}
 
-  final _connection = StreamController<PeerConnection>.broadcast();
-  final _candidates = StreamController<Map<String, dynamic>>.broadcast();
-  final _localView = RTCVideoRenderer();
-  final _remoteView = RTCVideoRenderer();
+/// The screen may still show a picture for one frame.
+Future<void> _disposeView(RTCVideoRenderer view) async {
+  await _attempt(() async => view.srcObject = null);
+  await Future<void>.delayed(const Duration(milliseconds: 600));
+  await _attempt(view.dispose);
+}
+
+class WebRtcCallDevice implements CallDevice {
+  final _view = RTCVideoRenderer();
+  final List<WebRtcCallPeer> _peers = [];
   MediaStream? _local;
-  RTCPeerConnection? _pc;
-  RTCRtpSender? _cameraSender;
   bool _isClosed = false;
-
-  @override
-  Stream<PeerConnection> get connection => _connection.stream;
-
-  @override
-  Stream<Map<String, dynamic>> get candidates => _candidates.stream;
 
   @override
   bool get hasCamera => _local?.getVideoTracks().isNotEmpty ?? false;
@@ -110,18 +119,128 @@ class WebRtcCallPeer implements CallPeer {
     }
     if (_isClosed) return _release(stream);
     _local = stream;
-    await _localView.initialize();
-    await _remoteView.initialize();
+    await _view.initialize();
     if (_isClosed) return;
-    _localView.srcObject = stream;
+    _view.srcObject = stream;
   }
 
   @override
-  Future<void> connect({List<Map<String, dynamic>> relays = const []}) async {
-    final pc = await createPeerConnection({
-      'iceServers': [_addressServers, ...relays],
-      'sdpSemantics': 'unified-plan',
+  Future<CallPeer> connect({
+    List<Map<String, dynamic>> relays = const [],
+  }) async {
+    final peer = WebRtcCallPeer();
+    _peers.add(peer);
+    await peer.open(_local!, relays);
+    return peer;
+  }
+
+  @override
+  void setMicrophone({required bool on}) {
+    for (final track in _local?.getAudioTracks() ?? <MediaStreamTrack>[]) {
+      track.enabled = on;
+    }
+  }
+
+  @override
+  void setCamera({required bool on}) {
+    for (final track in _local?.getVideoTracks() ?? <MediaStreamTrack>[]) {
+      track.enabled = on;
+    }
+  }
+
+  @override
+  Future<void> flipCamera({required bool front}) async {
+    final stream = _local;
+    final old = stream?.getVideoTracks().firstOrNull;
+    if (stream == null || old == null) return;
+    if (!kIsWeb) {
+      await Helper.switchCamera(old);
+      return;
+    }
+    // Phone browsers open one camera at a time, so the old one stops first.
+    await old.stop();
+    final fresh = await navigator.mediaDevices.getUserMedia({
+      'audio': false,
+      'video': _camera(front: front),
     });
+    if (_isClosed) return _release(fresh);
+    final track = fresh.getVideoTracks().first;
+    for (final peer in _peers) {
+      await peer.replaceCamera(track);
+    }
+    await stream.removeTrack(old);
+    await stream.addTrack(track);
+    _view.srcObject = stream;
+  }
+
+  @override
+  Future<void> setSpeaker({required bool on}) async {
+    if (!kIsWeb) await Helper.setSpeakerphoneOn(on);
+  }
+
+  @override
+  Widget view({bool mirror = false}) => RTCVideoView(
+    _view,
+    mirror: mirror,
+    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+  );
+
+  static Future<void> _release(MediaStream stream) async {
+    for (final track in stream.getTracks()) {
+      await track.stop();
+    }
+    await stream.dispose();
+  }
+
+  @override
+  Future<void> close() async {
+    if (_isClosed) return;
+    _isClosed = true;
+    final stream = _local;
+    if (stream != null) await _attempt(() => _release(stream));
+    await _disposeView(_view);
+  }
+}
+
+class WebRtcCallPeer implements CallPeer {
+  /// Free public servers that only tell a device its own internet address.
+  /// Sound and picture never pass through them.
+  static const Map<String, dynamic> _addressServers = {
+    'urls': ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'],
+  };
+
+  final _connection = StreamController<PeerConnection>.broadcast();
+  final _candidates = StreamController<Map<String, dynamic>>.broadcast();
+  final _view = RTCVideoRenderer();
+  RTCPeerConnection? _pc;
+  RTCRtpSender? _cameraSender;
+  bool _isClosed = false;
+
+  @override
+  Stream<PeerConnection> get connection => _connection.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get candidates => _candidates.stream;
+
+  Future<void> open(
+    MediaStream stream,
+    List<Map<String, dynamic>> relays,
+  ) async {
+    await _view.initialize();
+    Future<RTCPeerConnection> create(List<Map<String, dynamic>> relays) =>
+        createPeerConnection({
+          'iceServers': [_addressServers, ...relays],
+          'sdpSemantics': 'unified-plan',
+        });
+    late final RTCPeerConnection pc;
+    try {
+      pc = await create(relays);
+    } on Object {
+      // A relay with wrong settings must not prevent a direct connection.
+      if (relays.isEmpty) rethrow;
+      debugPrint('Relay not usable');
+      pc = await create(const []);
+    }
     if (_isClosed) return pc.dispose();
     _pc = pc;
     pc
@@ -135,7 +254,7 @@ class WebRtcCallPeer implements CallPeer {
       }
       ..onTrack = (event) {
         if (event.streams.isNotEmpty && !_isClosed) {
-          _remoteView.srcObject = event.streams.first;
+          _view.srcObject = event.streams.first;
         }
       }
       ..onConnectionState = (state) => switch (state) {
@@ -153,7 +272,6 @@ class WebRtcCallPeer implements CallPeer {
         ),
         _ => null,
       };
-    final stream = _local!;
     for (final track in stream.getTracks()) {
       final sender = await pc.addTrack(track, stream);
       if (track.kind == 'video') _cameraSender = sender;
@@ -207,61 +325,15 @@ class WebRtcCallPeer implements CallPeer {
         ),
       );
 
-  @override
-  void setMicrophone({required bool on}) {
-    for (final track in _local?.getAudioTracks() ?? <MediaStreamTrack>[]) {
-      track.enabled = on;
-    }
+  Future<void> replaceCamera(MediaStreamTrack track) async {
+    if (!_isClosed) await _cameraSender?.replaceTrack(track);
   }
 
   @override
-  void setCamera({required bool on}) {
-    for (final track in _local?.getVideoTracks() ?? <MediaStreamTrack>[]) {
-      track.enabled = on;
-    }
-  }
-
-  @override
-  Future<void> flipCamera({required bool front}) async {
-    final stream = _local;
-    final old = stream?.getVideoTracks().firstOrNull;
-    if (stream == null || old == null) return;
-    if (!kIsWeb) {
-      await Helper.switchCamera(old);
-      return;
-    }
-    // Phone browsers open one camera at a time, so the old one stops first.
-    await old.stop();
-    final fresh = await navigator.mediaDevices.getUserMedia({
-      'audio': false,
-      'video': _camera(front: front),
-    });
-    if (_isClosed) return _release(fresh);
-    final track = fresh.getVideoTracks().first;
-    await _cameraSender?.replaceTrack(track);
-    await stream.removeTrack(old);
-    await stream.addTrack(track);
-    _localView.srcObject = stream;
-  }
-
-  @override
-  Future<void> setSpeaker({required bool on}) async {
-    if (!kIsWeb) await Helper.setSpeakerphoneOn(on);
-  }
-
-  @override
-  Widget view({required bool local, bool mirror = false}) => RTCVideoView(
-    local ? _localView : _remoteView,
-    mirror: mirror,
+  Widget view() => RTCVideoView(
+    _view,
     objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
   );
-
-  static Future<void> _release(MediaStream stream) async {
-    for (final track in stream.getTracks()) {
-      await track.stop();
-    }
-    await stream.dispose();
-  }
 
   @override
   Future<void> close() async {
@@ -269,26 +341,8 @@ class WebRtcCallPeer implements CallPeer {
     _isClosed = true;
     unawaited(_connection.close());
     unawaited(_candidates.close());
-    // Each step on its own: the camera must stop even if another step fails.
-    Future<void> attempt(Future<void> Function() step) async {
-      try {
-        await step();
-      } on Object catch (error) {
-        debugPrint('Closing a call: ${error.runtimeType}');
-      }
-    }
-
-    final stream = _local;
-    if (stream != null) await attempt(() => _release(stream));
-    await attempt(() async => _pc?.close());
-    await attempt(() async => _pc?.dispose());
-    await attempt(() async {
-      _localView.srcObject = null;
-      _remoteView.srcObject = null;
-    });
-    // The screen may still show the pictures for one frame.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    await attempt(_localView.dispose);
-    await attempt(_remoteView.dispose);
+    await _attempt(() async => _pc?.close());
+    await _attempt(() async => _pc?.dispose());
+    await _disposeView(_view);
   }
 }

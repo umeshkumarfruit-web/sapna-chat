@@ -3,9 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/extensions/context_extensions.dart';
 import '../controllers/call_controller.dart';
-import 'audio_call_view.dart';
 import 'call_backdrop.dart';
-import 'call_button.dart';
+import 'call_controls.dart';
 import 'call_layout.dart';
 import 'call_title.dart';
 import 'pulsing_avatar.dart';
@@ -26,7 +25,7 @@ class VideoCallView extends ConsumerWidget {
       children: [
         if (hasPicture) ...[
           const ColoredBox(color: Colors.black),
-          calls.view(local: false),
+          calls.viewOf(call.peer),
           // Keeps names and buttons readable on a bright picture.
           const IgnorePointer(
             child: DecoratedBox(
@@ -56,30 +55,7 @@ class VideoCallView extends ConsumerWidget {
                 CallTitle(call: call),
               ],
             ],
-            controls: [
-              if (call.phase != CallPhase.over) ...[
-                if (hasCamera) ...[
-                  CallButton(
-                    icon: Icons.cameraswitch_outlined,
-                    label: 'Flip',
-                    size: 56,
-                    isActive: !call.isFrontCamera,
-                    onPressed: calls.flipCamera,
-                  ),
-                  CallButton(
-                    icon: call.isCameraOn
-                        ? Icons.videocam_outlined
-                        : Icons.videocam_off_rounded,
-                    label: 'Camera',
-                    size: 56,
-                    isActive: !call.isCameraOn,
-                    onPressed: calls.toggleCamera,
-                  ),
-                ],
-                MuteButton(call: call, size: 56),
-              ],
-              CallButton.end(onPressed: calls.hangUp),
-            ],
+            controls: callControls(ref, call),
           ),
         ),
         if (hasPicture)
@@ -146,7 +122,7 @@ class _SelfView extends ConsumerWidget {
             label: 'Your camera',
             child: ref
                 .read(callProvider.notifier)
-                .view(local: true, mirror: call.isFrontCamera),
+                .ownView(mirror: call.isFrontCamera),
           )
         : Column(
             mainAxisAlignment: MainAxisAlignment.center,

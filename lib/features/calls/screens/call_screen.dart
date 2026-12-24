@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../controllers/call_controller.dart';
+import '../widgets/add_people_sheet.dart';
 import '../widgets/audio_call_view.dart';
+import '../widgets/group_call_view.dart';
 import '../widgets/incoming_call_view.dart';
 import '../widgets/video_call_view.dart';
 
@@ -38,8 +41,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(callProvider, (_, now) {
+    ref.listen(callProvider, (before, now) {
       if (now == null) _leave();
+      final news = now?.news;
+      if (news != null && news != before?.news) AppFeedback.show(context, news);
     });
     final call = _last = ref.watch(callProvider) ?? _last;
     if (call == null) return const ColoredBox(color: Color(0xFF1B1310));
@@ -60,6 +65,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       onDecline: calls.hangUp,
                       onAccept: calls.accept,
                     )
+                  : call.isGroup
+                  ? GroupCallView(key: const ValueKey('group'), call: call)
                   : call.isVideo
                   ? VideoCallView(key: const ValueKey('video'), call: call)
                   : AudioCallView(key: const ValueKey('audio'), call: call),
@@ -71,12 +78,27 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 child: SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: IconButton(
-                      tooltip: 'Back to the app',
-                      color: Colors.white,
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                      iconSize: 32,
-                      onPressed: _leave,
+                    child: Column(
+                      spacing: 4,
+                      children: [
+                        IconButton(
+                          tooltip: 'Back to the app',
+                          color: Colors.white,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          iconSize: 32,
+                          onPressed: _leave,
+                        ),
+                        if (call.canInvite)
+                          IconButton.filled(
+                            tooltip: 'Add people',
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.white24,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.person_add_alt_1_rounded),
+                            onPressed: () => addPeople(context, ref),
+                          ),
+                      ],
                     ),
                   ),
                 ),

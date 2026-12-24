@@ -12,8 +12,29 @@ import '../../settings/providers/user_settings_provider.dart';
 import '../data/call_repository.dart';
 import '../services/call_peer.dart';
 import '../services/call_ringer.dart';
+import 'call_connection.dart';
 
 enum CallPhase { incoming, calling, connecting, connected, reconnecting, over }
+
+/// Someone else in the running call.
+@immutable
+class CallPerson {
+  const CallPerson({
+    required this.user,
+    required this.phase,
+    this.isMicOn = true,
+    this.isCameraOn = false,
+  });
+
+  final UserModel user;
+
+  /// `calling` while they have not answered yet.
+  final CallPhase phase;
+  final bool isMicOn;
+  final bool isCameraOn;
+
+  String get name => user.name.isEmpty ? 'Unavailable account' : user.firstName;
+}
 
 @immutable
 class ActiveCall {
@@ -23,59 +44,82 @@ class ActiveCall {
     required this.type,
     required this.isCaller,
     required this.phase,
+    this.people = const [],
     this.isMicOn = true,
     this.isCameraOn = false,
     this.isFrontCamera = true,
     this.isSpeakerOn = false,
-    this.isPeerMicOn = true,
-    this.isPeerCameraOn = false,
     this.connectedAt,
     this.notice,
+    this.news,
   });
 
+  /// Including oneself.
+  static const int maxPeople = 4;
+
   final String id;
+
+  /// The other person, or one of them.
   final UserModel peer;
   final CallType type;
   final bool isCaller;
   final CallPhase phase;
+
+  /// Everyone else who is there or rings. Empty before the first answer.
+  final List<CallPerson> people;
   final bool isMicOn;
   final bool isCameraOn;
   final bool isFrontCamera;
   final bool isSpeakerOn;
-  final bool isPeerMicOn;
-  final bool isPeerCameraOn;
   final DateTime? connectedAt;
 
   /// Why the call ended, or what went wrong.
   final String? notice;
 
+  /// Who left or did not join.
+  final String? news;
+
   bool get isVideo => type == CallType.video;
-  String get name => peer.name.isEmpty ? 'Unavailable account' : peer.name;
+  bool get isGroup => people.length > 1;
+  bool get isPeerMicOn => people.firstOrNull?.isMicOn ?? true;
+  bool get isPeerCameraOn => people.firstOrNull?.isCameraOn ?? false;
+  bool get canInvite =>
+      connectedAt != null &&
+      phase != CallPhase.over &&
+      people.length < maxPeople - 1;
+
+  /// While it rings, who rings matters. Later, everyone does.
+  String get name => isGroup && phase != CallPhase.incoming
+      ? people.map((person) => person.name).join(', ')
+      : peer.name.isEmpty
+      ? 'Unavailable account'
+      : peer.name;
 
   ActiveCall copyWith({
+    UserModel? peer,
     CallPhase? phase,
+    List<CallPerson>? people,
     bool? isMicOn,
     bool? isCameraOn,
     bool? isFrontCamera,
     bool? isSpeakerOn,
-    bool? isPeerMicOn,
-    bool? isPeerCameraOn,
     DateTime? connectedAt,
     String? notice,
+    String? Function()? news,
   }) => ActiveCall(
     id: id,
-    peer: peer,
+    peer: peer ?? this.peer,
     type: type,
     isCaller: isCaller,
     phase: phase ?? this.phase,
+    people: people ?? this.people,
     isMicOn: isMicOn ?? this.isMicOn,
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isFrontCamera: isFrontCamera ?? this.isFrontCamera,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
-    isPeerMicOn: isPeerMicOn ?? this.isPeerMicOn,
-    isPeerCameraOn: isPeerCameraOn ?? this.isPeerCameraOn,
     connectedAt: connectedAt ?? this.connectedAt,
     notice: notice ?? this.notice,
+    news: news == null ? this.news : news(),
   );
 }
 
@@ -102,16 +146,12 @@ final callProvider = NotifierProvider<CallController, ActiveCall?>(
   CallController.new,
 );
 
-/// How two devices connect. The callee says "ready" until an offer arrives, the
-/// caller answers with an offer, the callee with an answer. Each offer has a
-/// number, so late or repeated signals do no harm. After an interruption the
-/// caller makes a new offer.
+/// The server says who is in the call. This device then keeps one
+/// [CallConnection] to each of them.
 class CallController extends Notifier<ActiveCall?> {
   static const Duration ringTime = Duration(seconds: 45);
   static const Duration connectTime = Duration(seconds: 35);
   static const Duration _sign = Duration(seconds: 20);
-  static const Duration _retry = Duration(seconds: 2);
-  static const Duration _restartPause = Duration(seconds: 8);
 
   _Session? _session;
   Timer? _goodbye;
@@ -167,10 +207,9 @@ class CallController extends Notifier<ActiveCall?> {
       }
       _ringer.outgoing();
       session.deadline = Timer(ringTime, () => _giveUp(session, 'No answer'));
+      session.last = call;
       // The server gives relays only to a call that it knows.
       await _connect(session, _calls.relays(session.id));
-      if (!_isCurrent(session)) return;
-      _listen(session);
     } on Object catch (error) {
       _fail(session, AppException.from(error));
     }
@@ -189,16 +228,23 @@ class CallController extends Notifier<ActiveCall?> {
       final relays = _calls.relays(session.id);
       await _openMedia(session);
       if (!_isCurrent(session)) return;
-      await _calls.accept(session.id);
+      final accepted = await _calls.accept(session.id);
       if (!_isCurrent(session)) return;
+      session.last = accepted;
       _accepted(session);
       await _connect(session, relays);
-      if (!_isCurrent(session)) return;
-      _listen(session);
-      session.askForOffer(_retry, Duration.zero);
     } on Object catch (error) {
       _fail(session, AppException.from(error));
     }
+  }
+
+  /// Asks a friend to join.
+  Future<void> invite(UserModel user) async {
+    final session = _session;
+    if (session == null) {
+      throw const AppException(AppErrorType.callUnavailable);
+    }
+    await _update(session, () => _calls.invite(session.id, user.id));
   }
 
   /// Declines, gives up or hangs up.
@@ -213,7 +259,7 @@ class CallController extends Notifier<ActiveCall?> {
 
   _Session _open(ActiveCall call) {
     _goodbye?.cancel();
-    final session = _Session(call.id, ref.read(callPeerProvider)());
+    final session = _Session(call.id, ref.read(callDeviceProvider)());
     _session = session;
     state = call;
     return session;
@@ -223,10 +269,10 @@ class CallController extends Notifier<ActiveCall?> {
 
   Future<void> _openMedia(_Session session) async {
     final call = state!;
-    await session.peer.openMedia(video: call.isVideo);
+    await session.device.openMedia(video: call.isVideo);
     if (!_isCurrent(session)) return;
     state = state!.copyWith(
-      isCameraOn: session.peer.hasCamera,
+      isCameraOn: session.device.hasCamera,
       isSpeakerOn: call.isVideo,
     );
   }
@@ -235,13 +281,13 @@ class CallController extends Notifier<ActiveCall?> {
     _Session session,
     Future<List<Map<String, dynamic>>> relays,
   ) async {
-    final servers = await relays;
+    session.relays = await relays;
     if (!_isCurrent(session)) return;
-    await session.peer.connect(relays: servers);
-    if (!_isCurrent(session)) return;
-    session
-      ..watch(session.peer.connection, (event) => _connection(session, event))
-      ..watch(session.peer.candidates, session.found);
+    final link = session.link = _calls.link(session.id);
+    session.signals = link.signals.listen((signal) => _signal(session, signal));
+    session.isReady = true;
+    final last = session.last;
+    if (last?.status == CallStatus.active) _sync(session, last!);
   }
 
   void _accepted(_Session session) {
@@ -281,7 +327,7 @@ class CallController extends Notifier<ActiveCall?> {
       phase: CallPhase.over,
       notice: notice,
       isCameraOn: false,
-      isPeerCameraOn: false,
+      people: const [],
     );
     _goodbye = Timer(const Duration(seconds: 4), () => state = null);
   }
@@ -306,8 +352,7 @@ class CallController extends Notifier<ActiveCall?> {
     try {
       final session = _session;
       if (session != null && (callId == null || callId == session.id)) {
-        final call = await _calls.fetch(session.id);
-        if (call != null) _apply(session, call);
+        await _update(session, () => _calls.fetch(session.id));
       }
       if (!_isFree || !ref.mounted) return;
       final call = callId == null
@@ -328,6 +373,11 @@ class CallController extends Notifier<ActiveCall?> {
         type: call.type,
         isCaller: false,
         phase: CallPhase.incoming,
+        people: [
+          for (final member in call.members)
+            if (member.status == CallStatus.active)
+              CallPerson(user: member.user, phase: CallPhase.connected),
+        ],
       ),
     );
     // The caller gives up first. This is for when that news gets lost.
@@ -338,6 +388,18 @@ class CallController extends Notifier<ActiveCall?> {
     if (ref.read(userSettingsProvider).value?.notificationsEnabled ?? true) {
       _ringer.incoming();
     }
+  }
+
+  /// Answers can overtake each other: an older one is ignored.
+  Future<void> _update(
+    _Session session,
+    Future<CallModel?> Function() ask,
+  ) async {
+    final question = ++session.asked;
+    final call = await ask();
+    if (call == null || question < session.answered) return;
+    session.answered = question;
+    _apply(session, call);
   }
 
   void _apply(_Session session, CallModel call) {
@@ -357,178 +419,202 @@ class CallController extends Notifier<ActiveCall?> {
     } else if (call.status == CallStatus.active) {
       if (phase == CallPhase.calling) _accepted(session);
       // Another device of this person answered.
-      if (phase == CallPhase.incoming) _finish(session, null);
+      if (phase == CallPhase.incoming) return _finish(session, null);
+      session.last = call;
+      if (session.isReady) _sync(session, call);
     }
   }
 
   Future<void> _keepAlive(_Session session) async {
     try {
-      _apply(session, await _calls.keepAlive(session.id));
+      await _update(session, () => _calls.keepAlive(session.id));
     } on AppException catch (error) {
       debugPrint('Sign of life not sent: ${error.type.name}');
     }
   }
 
-  // The connection between the devices -----------------------------------------
+  // The people in the call ------------------------------------------------------
 
-  void _listen(_Session session) {
-    final link = session.link = _calls.link(session.id);
-    session.watch(link.signals, (signal) {
-      // One after the other: each step waits for the one before.
-      session.work = session.work.then((_) async {
-        if (!_isCurrent(session)) return;
-        try {
-          await _signal(session, signal);
-        } on Object catch (error) {
-          // A broken signal must not end a call. The next offer repairs it.
-          debugPrint('Call signal ignored: ${error.runtimeType}');
-        }
-      });
+  /// Opens and closes connections until they match what the server says.
+  void _sync(_Session session, CallModel call) {
+    final before = {for (final p in state!.people) p.user.id: p};
+    final news = [
+      for (final member in call.members)
+        if (!member.isLive && before.containsKey(member.user.id))
+          switch (member.status) {
+            CallStatus.declined => '${before[member.user.id]!.name} declined',
+            CallStatus.missed =>
+              '${before[member.user.id]!.name} did not answer',
+            _ => '${before[member.user.id]!.name} left the call',
+          },
+    ];
+    final active = {
+      for (final member in call.members)
+        if (member.status == CallStatus.active) member.user.id: member,
+    };
+    session.connections.removeWhere((id, connection) {
+      final member = active[id];
+      final isGone = member == null || connection.tag != _tag(call, member);
+      if (isGone) unawaited(connection.close());
+      return isGone;
     });
+    for (final MapEntry(key: id, value: member) in active.entries) {
+      session.connections[id] ??= _openConnection(session, call, member);
+    }
+    state = state!.copyWith(news: () => news.isEmpty ? null : news.join(', '));
+    _show(session);
   }
 
-  Future<void> _signal(_Session session, CallSignal signal) async {
-    final isCaller = state!.isCaller;
-    final number = (signal['n'] as num? ?? 0).toInt();
-    switch (signal['kind']) {
-      case 'ready' when isCaller:
-        if (state!.phase == CallPhase.calling) _accepted(session);
-        await _offer(session);
-      case 'offer' when !isCaller:
-        session.asking?.cancel();
-        if (number < session.number) return;
-        if (number > session.number) {
-          session.local.clear();
-          final answer = await session.peer.answerOffer(
-            signal['sdp'] as String,
-          );
-          session
-            ..number = number
-            ..description = answer;
-          await session.applyWaiting();
-        }
-        await session.addAll(number, signal['ice']);
-        session.sendDescription('answer');
-        _sendMedia(session);
-      case 'answer' when isCaller:
-        if (number != session.number) return;
-        if (!session.isAnswered) {
-          await session.peer.acceptAnswer(signal['sdp'] as String);
-          session.isAnswered = true;
-          await session.applyWaiting();
-        }
-        await session.addAll(number, signal['ice']);
-        _sendMedia(session);
-      case 'ice':
-        await session.addAll(number, signal['ice']);
-      case 'media':
-        if (!_isCurrent(session)) return;
-        state = state!.copyWith(
-          isPeerMicOn: signal['mic'] != false,
-          isPeerCameraOn: signal['camera'] == true,
-        );
+  static String _tag(CallModel call, CallMember member) =>
+      call.position < member.position
+      ? '${call.joinedAt}|${member.joinedAt}'
+      : '${member.joinedAt}|${call.joinedAt}';
+
+  CallConnection _openConnection(
+    _Session session,
+    CallModel call,
+    CallMember member,
+  ) {
+    final tag = _tag(call, member);
+    final address = {
+      'from': ref.read(userIdProvider),
+      'to': member.user.id,
+      'tag': tag,
+    };
+    final isGroup = call.position > 1 || member.position > 1;
+    late final CallConnection connection;
+    return connection = CallConnection(
+      tag: tag,
+      isOfferer: call.position < member.position,
+      peer: session.device.connect(relays: session.relays),
+      send: (signal) =>
+          session.link?.send({...signal, ...address}, isGroup: isGroup) ??
+          false,
+      onChanged: () => _show(session),
+      onConnected: () {
+        if (_isCurrent(session)) _sendMediaTo(connection);
+      },
+    );
+  }
+
+  /// Finds the connection that a signal belongs to.
+  void _signal(_Session session, CallSignal signal) {
+    final call = session.last;
+    if (!_isCurrent(session) || call == null) return;
+    final to = signal['to'];
+    if (to != null && to != ref.read(userIdProvider)) return;
+    // Apps before 5.3 name nobody. They only know the first two people.
+    final from =
+        signal['from'] ??
+        (call.position > 1
+            ? null
+            : call.members
+                  .where((m) => m.position == 1 - call.position)
+                  .firstOrNull
+                  ?.user
+                  .id);
+    final tag = signal['tag'];
+    final connection = session.connections[from];
+    if (connection != null && (tag == null || tag == connection.tag)) {
+      connection.receive(signal);
+    } else if (signal['kind'] == 'ready' || signal['kind'] == 'offer') {
+      // Someone joined, and that news has not arrived here.
+      unawaited(_refresh(session));
     }
   }
 
-  /// The first offer, the same one again while it is unanswered, or a new one
-  /// after the connection broke.
-  Future<void> _offer(_Session session) async {
-    if (session.number > 0 && !session.isAnswered) {
-      session.sendDescription('offer');
-      return;
+  Future<void> _refresh(_Session session) async {
+    if (session.isRefreshing) return;
+    session.isRefreshing = true;
+    try {
+      await _update(session, () => _calls.fetch(session.id));
+    } on AppException catch (error) {
+      debugPrint('Call news not loaded: ${error.type.name}');
+    } finally {
+      session.isRefreshing = false;
     }
-    final last = session.offeredAt;
-    if (last != null &&
-        (state!.phase == CallPhase.connected ||
-            DateTime.now().difference(last) < _restartPause)) {
-      return;
-    }
-    session
-      ..offeredAt = DateTime.now()
-      ..isAnswered = false
-      ..local.clear()
-      ..number += 1;
-    session.description = await session.peer.createOffer(restart: last != null);
-    if (_isCurrent(session)) session.sendDescription('offer');
   }
 
-  void _connection(_Session session, PeerConnection event) {
-    if (!_isCurrent(session)) return;
-    final call = state!;
-    if (event == PeerConnection.connected) {
-      session
-        ..deadline?.cancel()
-        ..asking?.cancel();
-      state = call.copyWith(
-        phase: CallPhase.connected,
-        connectedAt: call.connectedAt ?? DateTime.now(),
-      );
-      unawaited(_applySpeaker(session, on: call.isSpeakerOn));
-      _sendMedia(session);
-      return;
-    }
-    if (call.phase == CallPhase.connected) {
-      state = call.copyWith(phase: CallPhase.reconnecting);
-      session.deadline = Timer(
-        connectTime,
-        () => _giveUp(session, 'The connection was lost'),
-      );
-    } else if (call.phase != CallPhase.reconnecting &&
-        event != PeerConnection.failed) {
-      return;
-    }
-    // A short gap often heals by itself. After that, look for a new way.
-    final wait = event == PeerConnection.failed
-        ? Duration.zero
-        : const Duration(seconds: 3);
-    session.asking?.cancel();
-    if (call.isCaller) {
-      session.asking = Timer(wait, () => _repair(session));
+  /// Brings the state in line with the connections.
+  void _show(_Session session) {
+    final last = session.last;
+    if (!_isCurrent(session) || last == null) return;
+    final people = [
+      for (final member in last.members)
+        if (member.isLive) _person(member, session.connections[member.user.id]),
+    ];
+    final before = state!;
+    var phase = before.phase;
+    if (people.any((person) => person.phase == CallPhase.connected)) {
+      session.stopDeadline();
+      phase = CallPhase.connected;
+    } else if (session.connections.isEmpty) {
+      // Only people who still ring. The server ends the call if nobody comes.
+      session.stopDeadline();
+      phase = CallPhase.connecting;
     } else {
-      session.askForOffer(_retry, wait);
+      if (phase == CallPhase.connected) phase = CallPhase.reconnecting;
+      session.deadline ??= Timer(
+        connectTime,
+        () => _giveUp(
+          session,
+          before.connectedAt == null ? _noPath : 'The connection was lost',
+        ),
+      );
+    }
+    final isPeerHere = people.any((p) => p.user.id == before.peer.id);
+    state = before.copyWith(
+      peer: isPeerHere ? null : people.firstOrNull?.user,
+      phase: phase,
+      people: people,
+      connectedAt:
+          before.connectedAt ??
+          (phase == CallPhase.connected ? DateTime.now() : null),
+    );
+    if (phase == CallPhase.connected && before.phase != CallPhase.connected) {
+      unawaited(_applySpeaker(session, on: before.isSpeakerOn));
     }
   }
 
-  void _repair(_Session session) {
-    void attempt() {
-      session.work = session.work.then((_) async {
-        if (!_isCurrent(session) || state!.phase == CallPhase.connected) return;
-        try {
-          await _offer(session);
-        } on Object catch (error) {
-          debugPrint('No new offer: ${error.runtimeType}');
-        }
-      });
-    }
-
-    attempt();
-    session.asking = Timer.periodic(_retry, (_) => attempt());
-  }
+  static CallPerson _person(CallMember member, CallConnection? connection) =>
+      CallPerson(
+        user: member.user,
+        phase: member.status == CallStatus.ringing
+            ? CallPhase.calling
+            : switch (connection?.state) {
+                LinkState.connected => CallPhase.connected,
+                LinkState.reconnecting => CallPhase.reconnecting,
+                _ => CallPhase.connecting,
+              },
+        isMicOn: connection?.isMicOn ?? true,
+        isCameraOn: connection?.isCameraOn ?? false,
+      );
 
   // Controls -------------------------------------------------------------------
 
-  bool get hasCamera => _session?.peer.hasCamera ?? false;
+  bool get hasCamera => _session?.device.hasCamera ?? false;
 
-  /// The own picture, or that of the other person.
-  Widget view({required bool local, bool mirror = false}) =>
-      _session?.peer.view(local: local, mirror: mirror) ??
-      const SizedBox.shrink();
+  Widget ownView({bool mirror = false}) =>
+      _session?.device.view(mirror: mirror) ?? const SizedBox.shrink();
+
+  Widget viewOf(UserModel user) =>
+      _session?.connections[user.id]?.peer?.view() ?? const SizedBox.shrink();
 
   void toggleMicrophone() {
     final call = state;
     final session = _session;
     if (call == null || session == null) return;
     state = call.copyWith(isMicOn: !call.isMicOn);
-    session.peer.setMicrophone(on: !call.isMicOn);
+    session.device.setMicrophone(on: !call.isMicOn);
     _sendMedia(session);
   }
 
   void toggleCamera() {
     final call = state;
     final session = _session;
-    if (call == null || session == null || !session.peer.hasCamera) return;
+    if (call == null || session == null || !session.device.hasCamera) return;
     state = call.copyWith(isCameraOn: !call.isCameraOn);
-    session.peer.setCamera(on: !call.isCameraOn);
+    session.device.setCamera(on: !call.isCameraOn);
     _sendMedia(session);
   }
 
@@ -538,10 +624,10 @@ class CallController extends Notifier<ActiveCall?> {
     if (call == null || session == null || session.isFlipping) return;
     session.isFlipping = true;
     try {
-      await session.peer.flipCamera(front: !call.isFrontCamera);
+      await session.device.flipCamera(front: !call.isFrontCamera);
       if (!_isCurrent(session)) return;
       state = state!.copyWith(isFrontCamera: !call.isFrontCamera);
-      session.peer.setCamera(on: state!.isCameraOn);
+      session.device.setCamera(on: state!.isCameraOn);
     } on Object catch (error) {
       debugPrint('Camera not switched: ${error.runtimeType}');
     } finally {
@@ -559,127 +645,61 @@ class CallController extends Notifier<ActiveCall?> {
 
   Future<void> _applySpeaker(_Session session, {required bool on}) async {
     try {
-      await session.peer.setSpeaker(on: on);
+      await session.device.setSpeaker(on: on);
     } on Object catch (error) {
       debugPrint('Speaker not switched: ${error.runtimeType}');
     }
   }
 
   void _sendMedia(_Session session) {
-    final call = state;
-    if (call == null || !_isCurrent(session)) return;
-    session.link?.send({
-      'kind': 'media',
-      'mic': call.isMicOn,
-      'camera': call.isCameraOn,
-    });
+    if (_isCurrent(session)) session.connections.values.forEach(_sendMediaTo);
   }
+
+  void _sendMediaTo(CallConnection connection) =>
+      connection.sendMedia(mic: state!.isMicOn, camera: state!.isCameraOn);
 }
 
 /// Everything that belongs to one call and is released with it.
 class _Session {
-  _Session(this.id, this.peer);
+  _Session(this.id, this.device);
 
   final String id;
-  final CallPeer peer;
-  final List<StreamSubscription<Object?>> _streams = [];
+  final CallDevice device;
+  List<Map<String, dynamic>> relays = const [];
   CallLink? link;
+  StreamSubscription<CallSignal>? signals;
+
+  /// One for each other person who is in the call, by user id.
+  final Map<String, CallConnection> connections = {};
+
+  /// What the server said last.
+  CallModel? last;
+  int asked = 0;
+  int answered = 0;
+  bool isRefreshing = false;
   Timer? deadline;
   Timer? signs;
-  Timer? asking;
-  Timer? _flush;
-  Future<void> work = Future.value();
 
   /// Whether the server may know about it.
   bool isPlaced = false;
+
+  /// Whether connections can be opened.
+  bool isReady = false;
   bool isFlipping = false;
 
-  /// The current offer: its number, this device's side of it, and the ways to
-  /// reach this device that were found for it.
-  int number = 0;
-  String? description;
-  bool isAnswered = false;
-  DateTime? offeredAt;
-  final List<Map<String, dynamic>> local = [];
-  final List<Map<String, dynamic>> _unsent = [];
-  final List<(int, Map<String, dynamic>)> _waiting = [];
-
-  void watch<T>(Stream<T> stream, void Function(T) onEvent) =>
-      _streams.add(stream.listen(onEvent));
-
-  void askForOffer(Duration every, Duration first) {
-    void ask() => link?.send({'kind': 'ready'});
-    asking?.cancel();
-    asking = Timer(first, () {
-      ask();
-      asking = Timer.periodic(every, (_) => ask());
-    });
-  }
-
-  /// Collects for a moment, because many arrive at once.
-  void found(Map<String, dynamic> candidate) {
-    local.add(candidate);
-    _unsent.add(candidate);
-    _flush ??= Timer(const Duration(milliseconds: 150), () {
-      _flush = null;
-      link?.send({
-        'kind': 'ice',
-        'n': number,
-        'ice': [..._unsent],
-      });
-      _unsent.clear();
-    });
-  }
-
-  void sendDescription(String kind) => link?.send({
-    'kind': kind,
-    'n': number,
-    'sdp': description,
-    'ice': [...local],
-  });
-
-  bool get _canApply => link != null && description != null && _hasRemote;
-  bool get _hasRemote => isAnswered || offeredAt == null;
-
-  Future<void> addAll(int forNumber, Object? candidates) async {
-    if (candidates is! List || forNumber < number) return;
-    for (final item in candidates.whereType<Map<dynamic, dynamic>>()) {
-      final candidate = Map<String, dynamic>.from(item);
-      if (forNumber > number || !_canApply) {
-        _waiting.add((forNumber, candidate));
-      } else {
-        await _add(candidate);
-      }
-    }
-  }
-
-  Future<void> applyWaiting() async {
-    final ready = [
-      for (final (n, candidate) in _waiting)
-        if (n == number) candidate,
-    ];
-    _waiting.removeWhere((item) => item.$1 <= number);
-    for (final candidate in ready) {
-      await _add(candidate);
-    }
-  }
-
-  /// One unusable way is no reason to give up the others.
-  Future<void> _add(Map<String, dynamic> candidate) async {
-    try {
-      await peer.addCandidate(candidate);
-    } on Object catch (error) {
-      debugPrint('Candidate ignored: ${error.runtimeType}');
-    }
+  void stopDeadline() {
+    deadline?.cancel();
+    deadline = null;
   }
 
   Future<void> close() async {
-    for (final timer in [deadline, signs, asking, _flush]) {
-      timer?.cancel();
-    }
-    for (final stream in _streams) {
-      unawaited(stream.cancel());
-    }
-    await Future.wait([peer.close(), ?link?.close()]);
+    deadline?.cancel();
+    signs?.cancel();
+    unawaited(signals?.cancel());
+    await Future.wait([
+      for (final connection in connections.values) connection.close(),
+      device.close(),
+      ?link?.close(),
+    ]);
   }
 }

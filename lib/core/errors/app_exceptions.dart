@@ -50,6 +50,8 @@ enum AppErrorType {
   callingUnavailable('You can only call friends.'),
   callUnavailable('This call has already ended.'),
   alreadyCalling('You are already in a call.'),
+  callFull('Up to four people can be in a call.'),
+  personBusy('This person is in another call.'),
   callLimit('You made many calls. Wait a few minutes, then try again.'),
   microphoneUnavailable(
     'Allow ${AppConfig.appName} to use your microphone, then call again.',
@@ -163,6 +165,8 @@ class AppException implements Exception {
       'calling_unavailable' => AppErrorType.callingUnavailable,
       'call_unavailable' => AppErrorType.callUnavailable,
       'already_calling' => AppErrorType.alreadyCalling,
+      'call_full' => AppErrorType.callFull,
+      'person_busy' => AppErrorType.personBusy,
       'call_limit' => AppErrorType.callLimit,
       'story_unavailable' => AppErrorType.storyUnavailable,
       'story_invalid' => AppErrorType.storyInvalid,

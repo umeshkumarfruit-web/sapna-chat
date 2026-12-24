@@ -46,7 +46,9 @@ class _CallStatusTextState extends State<CallStatusText> {
   Widget build(BuildContext context) {
     final call = widget.call;
     final text = switch (call.phase) {
-      CallPhase.incoming => 'Incoming ${call.isVideo ? 'video' : 'audio'} call',
+      CallPhase.incoming =>
+        'Incoming ${call.isGroup ? 'group ' : ''}'
+            '${call.isVideo ? 'video' : 'audio'} call',
       CallPhase.calling => 'Calling…',
       CallPhase.connecting => 'Connecting…',
       CallPhase.reconnecting => 'Reconnecting…',

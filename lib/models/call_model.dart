@@ -9,6 +9,37 @@ enum CallDirection { incoming, outgoing, missed }
 /// [missed] means that nobody answered: the caller gave up, or time did.
 enum CallStatus { ringing, active, ended, missed, declined, busy }
 
+/// Someone else in a call.
+@immutable
+class CallMember {
+  const CallMember({
+    required this.user,
+    required this.status,
+    required this.position,
+    this.joinedAt,
+  });
+
+  factory CallMember.fromJson(Map<String, dynamic> json, UserModel user) =>
+      CallMember(
+        user: user,
+        status: CallStatus.values.byName(json['status'] as String),
+        position: (json['position'] as num).toInt(),
+        joinedAt: json['joined_at'] as String?,
+      );
+
+  final UserModel user;
+  final CallStatus status;
+
+  /// Order of joining. The lower one of two starts their connection.
+  final int position;
+
+  /// As the server wrote it. It changes when someone leaves and comes back.
+  final String? joinedAt;
+
+  bool get isLive =>
+      status == CallStatus.ringing || status == CallStatus.active;
+}
+
 @immutable
 class CallModel {
   const CallModel({
@@ -20,9 +51,16 @@ class CallModel {
     required this.startedAt,
     this.duration = Duration.zero,
     this.canCall = true,
+    this.members = const [],
+    this.position = 0,
+    this.joinedAt,
   });
 
-  factory CallModel.fromJson(Map<String, dynamic> json, UserModel peer) {
+  factory CallModel.fromJson(
+    Map<String, dynamic> json,
+    UserModel peer, {
+    List<CallMember> members = const [],
+  }) {
     DateTime? time(String key) =>
         DateTime.tryParse(json[key] as String? ?? '')?.toLocal();
     final answered = time('answered_at');
@@ -38,6 +76,9 @@ class CallModel {
           ? Duration.zero
           : ended.difference(answered),
       canCall: json['can_call'] == true,
+      members: members,
+      position: (json['position'] as num).toInt(),
+      joinedAt: json['joined_at'] as String?,
     );
   }
 
@@ -53,6 +94,17 @@ class CallModel {
 
   /// Whether the two are still friends.
   final bool canCall;
+
+  /// Everyone else who was asked to join.
+  final List<CallMember> members;
+
+  /// The own place and time of joining, as in [CallMember].
+  final int position;
+  final String? joinedAt;
+
+  /// How many took part besides [peer].
+  int get othersCount =>
+      members.where((m) => m.joinedAt != null && m.user.id != peer.id).length;
 
   bool get isOver =>
       status != CallStatus.ringing && status != CallStatus.active;

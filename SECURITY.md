@@ -70,12 +70,13 @@ Each person has one private Realtime channel, `presence:<user id>`. Only they ca
 
 ## Calls
 
-- Only friends without a block can call. A block or an unfriend ends a running call in the database and closes its channel.
-- The `calls` table has no grants and no policies for the app, like the chat tables.
-- `call:<call id>` can be used only by the two people, and only until the call ends. It carries connection details, never sound or picture.
-- WebRTC encrypts sound and picture between the two devices. The keys are checked with details that travel through Supabase, so this is not a claim of independently reviewed end-to-end encryption.
-- Friends in a call can see each other's internet address, because they connect directly.
-- `call-servers` gives relay passwords only to the two people of a call that is ringing or running. With Cloudflare they expire after four hours. With a provider that has one fixed password, a person who was in a call could keep using it, which costs traffic but opens no calls: change it at the provider if that happens. The relay sees internet addresses and the amount of data, not sound or picture.
+- Only friends without a block can call. A block or an unfriend takes the person who did it out of a running call; with two people, that ends it.
+- Anyone in a call can add a friend of theirs. The others may not know that person. Nobody can be added who has a block with someone in the call.
+- The `calls` and `call_members` tables have no grants and no policies for the app, like the chat tables.
+- `call:<call id>` can be joined only by people who are in the call or are being rung for it. It carries connection details, never sound or picture.
+- WebRTC encrypts sound and picture between the devices. The keys are checked with details that travel through Supabase, so this is not a claim of independently reviewed end-to-end encryption.
+- People in a call can see each other's internet address, because they connect directly.
+- `call-servers` gives relay passwords only to the people of a call that is ringing or running. With Cloudflare they expire after four hours. With a provider that has one fixed password, a person who was in a call could keep using it, which costs traffic but opens no calls: change it at the provider if that happens. The relay sees internet addresses and the amount of data, not sound or picture.
 
 ## Keys
 

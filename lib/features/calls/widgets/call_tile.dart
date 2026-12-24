@@ -17,7 +17,11 @@ class CallTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = call.peer;
-    final name = user.name.isEmpty ? 'Unavailable account' : user.name;
+    final others = call.othersCount;
+    final name = [
+      user.name.isEmpty ? 'Unavailable account' : user.name,
+      if (others > 0) 'and $others more',
+    ].join(' ');
     final missed = call.direction == CallDirection.missed;
     final isVideo = call.type == CallType.video;
     final (icon, label) = switch (call.direction) {

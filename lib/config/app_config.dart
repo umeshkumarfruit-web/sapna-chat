@@ -8,7 +8,7 @@ abstract final class AppConfig {
   static const String tagline = 'Where every hello feels close';
   static const String website =
       'https://umeshkumarfruit-web.github.io/sapna-chat/';
-  static const String version = '5.2.0';
+  static const String version = '5.3.0';
   static const String supportEmail = 'support@example.com';
 
   static const int otpLength = 6;

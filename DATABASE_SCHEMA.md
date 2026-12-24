@@ -31,6 +31,7 @@ Twenty-five SQL files in `supabase/migrations` build everything, in order.
 | `025_create_stories` | Stories, who watched and liked them, answers, the private `stories` bucket |
 | `026_create_message_receipt_functions` | When a message arrived and was read, "delivered" from a notification |
 | `027_delete_conversation` | Deleting a chat for one person |
+| `028_create_group_calls` | Up to four people in a call |
 
 Never edit a file that has already run on a project. Add `026_...sql` instead.
 
@@ -77,7 +78,9 @@ The app has no direct access to the chat tables below, not even for reading.
 
 **stories**: words or a photo, a background, when it ends (24 hours). **story_views**: who watched, and when they liked it. A message that answers a story has `is_story_reply` and `story_id`.
 
-**calls**: `caller_id`, `callee_id`, `call_type`, `status` (ringing, active, ended, missed, declined, busy), when it was created, answered and ended, the last sign of life of each side, and who cleared it from their history.
+**calls**: `caller_id`, `callee_id`, `call_type`, `status` (ringing, active, ended, missed, declined, busy), when it was created, answered and ended.
+
+**call_members**: everyone who was asked to join a call: `position` in the order of joining, `invited_by`, `status` (ringing, active, ended, missed, declined), when they were asked, joined and left, their last sign of life, and whether they cleared it from their history. One live call per person.
 
 ## Functions the app calls
 
@@ -112,7 +115,8 @@ The app has no direct access to the chat tables below, not even for reading.
 | `set_conversation_flags(...)`, `archive_all_conversations(archived)` | Pin, archive, mute |
 | `start_call(call_id, target, kind)` | Friends only. One call at a time, 30 in 10 minutes |
 | `accept_call(call_id)`, `end_call(call_id)` | Answer on one device; hang up, decline or give up |
-| `keep_call_alive(call_id)` | Every 20 seconds. A call without it ends after a minute |
+| `invite_to_call(call_id, target)` | Adds a friend to a running call. Four people at most, nobody who is blocked by or blocks someone in it |
+| `keep_call_alive(call_id)` | Every 20 seconds. Without it, a person leaves the call after a minute |
 | `get_call(call_id)`, `get_ringing_call()`, `get_calls(before_time, page_size)` | One call, what rings now, the history |
 | `clear_calls()` | For the caller only |
 | `register_push_token(token, platform)`, `remove_push_token(token)` | This device |

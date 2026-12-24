@@ -108,7 +108,7 @@ select is(end_call(pg_temp.c(6)) ->> 'status', 'declined', 'the friend declines'
 select pg_temp.act_as(pg_temp.asha()::text);
 select start_call(pg_temp.c(7), pg_temp.bilal(), 'audio');
 select pg_temp.act_as_owner();
-update calls set created_at = now() - interval '2 minutes' where id = pg_temp.c(7);
+update call_members set invited_at = now() - interval '2 minutes', seen_at = now() - interval '2 minutes', joined_at = case when position = 0 then now() - interval '2 minutes' end where call_id = pg_temp.c(7);
 select pg_temp.act_as(pg_temp.bilal()::text);
 select is(get_ringing_call(), null, 'nothing rings forever');
 select throws_ok($$ select accept_call(pg_temp.c(7)) $$, 'P0001', 'call_unavailable', 'nor can it be answered late');
@@ -117,7 +117,8 @@ select is(get_call(pg_temp.c(7)) ->> 'status', 'missed', 'it counts as missed');
 select pg_temp.act_as(pg_temp.asha()::text);
 select accept_call(pg_temp.c(8));
 select pg_temp.act_as_owner();
-update calls set answered_at = now() - interval '5 minutes', caller_seen_at = now() - interval '3 minutes', callee_seen_at = now() where id = pg_temp.c(8);
+update calls set answered_at = now() - interval '5 minutes' where id = pg_temp.c(8);
+update call_members set joined_at = now() - interval '5 minutes', seen_at = case when position = 0 then now() - interval '3 minutes' else now() end where call_id = pg_temp.c(8);
 select pg_temp.act_as(pg_temp.asha()::text);
 select get_calls();
 select is(get_call(pg_temp.c(8)) ->> 'status', 'ended', 'a call with a lost side ends');

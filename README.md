@@ -1,6 +1,6 @@
 # Sapna Chat
 
-A white and orange messaging app built with Flutter. Real accounts, contacts, friend requests, one-to-one chats with photos, videos, documents and voice messages, and one-to-one audio and video calls. Stories for friends that last 24 hours.
+A white and orange messaging app built with Flutter. Real accounts, contacts, friend requests, one-to-one chats with photos, videos, documents and voice messages, and audio and video calls with up to four people. Stories for friends that last 24 hours.
 
 ![Account screens](docs/screenshots/phase2_account.png)
 
@@ -38,7 +38,7 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 - **Requests:** Contacts > Incoming and Sent. Both people see changes without refreshing.
 - **Chat:** open a friend's profile and choose Message. Both people see messages, ticks and typing live.
 - **Message actions:** press and hold a message, or right-click on a computer. Swipe right to reply.
-- **Calls:** open a chat with a friend and tap the phone or the camera. Both people need the app open.
+- **Calls:** open a chat with a friend and tap the phone or the camera. Both people need the app open. Once connected, **Add people** at the top left rings another friend.
 - **Theme:** Settings > Dark mode.
 
 ## Structure
@@ -134,13 +134,13 @@ Nothing in the app is sample data any more.
 
 ## Calls
 
-**How it works.** `CallController` runs the one call of a device, whatever page is open. `CallPeer` is the WebRTC side: microphone, camera and the direct connection. The database decides who may call whom, notices when someone is busy, and keeps the history. Sound and picture go **directly from device to device**, or through a relay when the networks do not allow that. WebRTC encrypts them on the way, and the relay cannot read them. Nothing is recorded.
+**How it works.** `CallController` runs the one call of a device, whatever page is open. `CallDevice` is the microphone and camera. For each other person, a `CallConnection` arranges a `CallPeer`, the WebRTC connection to their device. The database decides who may call whom, notices when someone is busy, and keeps the history. Sound and picture go **directly from device to device**, or through a relay when the networks do not allow that. WebRTC encrypts them on the way, and the relay cannot read them. Nothing is recorded.
 
 **Web builds** need `--dart-define=WEBRTC_USE_HTML_ELEMENT_VIEW=true`, as in `.github/workflows/deploy.yml`. The browser then shows the video itself. Without it, pictures can stay black.
 
-**Migration.** `023_create_calls.sql`. Run it before publishing the app.
+**Migrations.** `023_create_calls.sql` and `028_create_group_calls.sql`. Run them before publishing the app.
 
-**Realtime.** `calls:<user id>` says which call changed. `call:<call id>` lets the two devices find each other and closes with the call. Both are private channels.
+**Realtime.** `calls:<user id>` says which call changed. `call:<call id>` lets the devices find each other and closes with the call. Both are private channels.
 
 **Cost.** None. The app uses two public STUN servers, from Google and Cloudflare, which only tell a device its own internet address.
 
@@ -148,10 +148,11 @@ Nothing in the app is sample data any more.
 
 - It rings only while the other person has the app open. Ringing a closed app needs push notifications: [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md).
 - Some pairs of networks, often mobile data or offices, do not allow a direct connection. A relay (TURN) solves this. Set it up once: [CALLS_SETUP.md](CALLS_SETUP.md). Without it, such calls fail and the app says so.
-- A direct connection shows each device the internet address of the other. Only friends can call each other.
+- A direct connection shows each device the internet address of the other. Only friends can call each other, but someone who is added to a call may be a stranger to the others.
 - On Android, the system can silence the microphone while the app is in the background.
 - "Camera off" sends black pictures. The camera light may stay on.
-- No group calls, no screen sharing, and an audio call cannot become a video call.
+- Up to four people. Every device sends its sound and picture to each of the others, so a group video call needs a good connection. Everyone in it needs version 5.3 or newer.
+- No screen sharing, and an audio call cannot become a video call.
 
 ## Documents
 
