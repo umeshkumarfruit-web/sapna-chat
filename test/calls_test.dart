@@ -176,6 +176,39 @@ void main() {
     await app.close();
   });
 
+  appTest('both devices get a relay for the call', (tester) async {
+    final app = await talking(tester);
+    expect(device('u1').relays.single['username'], 'u1');
+    expect(device('p-naina').relays.single['username'], 'p-naina');
+    await app.close();
+  });
+
+  appTest('a slow relay server delays the call but does not break it', (
+    tester,
+  ) async {
+    backend.calls.relayDelay = const Duration(seconds: 6);
+    final app = await talking(tester);
+    expect(mine(app)?.phase, CallPhase.connecting);
+    await app.settle(8000);
+    expect(mine(app)?.phase, CallPhase.connected);
+    expect(naina.call?.phase, CallPhase.connected);
+    await app.close();
+  });
+
+  appTest('hanging up while waiting for a relay ends the call', (tester) async {
+    backend.calls.relayDelay = const Duration(seconds: 6);
+    final app = await open(tester, AppRoutes.chat('c-naina'));
+    await tester.tap(find.byTooltip('Audio call'));
+    await app.settle(600);
+    await tester.tap(find.byIcon(Icons.call_end_rounded));
+    await app.settle(8000);
+    expect(mine(app), isNull);
+    expect(naina.call, isNull);
+    expect(backend.calls.statuses.last, CallStatus.missed);
+    expect(device('u1').isClosed, isTrue);
+    await app.close();
+  });
+
   appTest('lost signals are repeated', (tester) async {
     final app = await open(tester, AppRoutes.chat('c-naina'));
     await tester.tap(find.byTooltip('Audio call'));

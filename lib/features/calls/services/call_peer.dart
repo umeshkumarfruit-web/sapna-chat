@@ -15,7 +15,10 @@ abstract interface class CallPeer {
   /// Asks for the microphone, and for the camera in a video call. A call
   /// without a usable camera goes on without one.
   Future<void> openMedia({required bool video});
-  Future<void> connect();
+
+  /// Prepares the connection. [relays] carry sound and picture when the two
+  /// networks do not allow a direct way.
+  Future<void> connect({List<Map<String, dynamic>> relays = const []});
 
   bool get hasCamera;
   Stream<PeerConnection> get connection;
@@ -49,16 +52,8 @@ final canSwitchSpeakerProvider = Provider<bool>((ref) => !kIsWeb);
 class WebRtcCallPeer implements CallPeer {
   /// Free public servers that only tell a device its own internet address.
   /// Sound and picture never pass through them.
-  static const Map<String, dynamic> _configuration = {
-    'iceServers': [
-      {
-        'urls': [
-          'stun:stun.l.google.com:19302',
-          'stun:stun.cloudflare.com:3478',
-        ],
-      },
-    ],
-    'sdpSemantics': 'unified-plan',
+  static const Map<String, dynamic> _addressServers = {
+    'urls': ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'],
   };
 
   final _connection = StreamController<PeerConnection>.broadcast();
@@ -122,8 +117,11 @@ class WebRtcCallPeer implements CallPeer {
   }
 
   @override
-  Future<void> connect() async {
-    final pc = await createPeerConnection(_configuration);
+  Future<void> connect({List<Map<String, dynamic>> relays = const []}) async {
+    final pc = await createPeerConnection({
+      'iceServers': [_addressServers, ...relays],
+      'sdpSemantics': 'unified-plan',
+    });
     if (_isClosed) return pc.dispose();
     _pc = pc;
     pc

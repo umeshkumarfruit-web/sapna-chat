@@ -69,6 +69,9 @@ class FakeCalls {
   /// Makes the next requests fail.
   AppErrorType? failure;
 
+  /// How long the server takes to hand out relays.
+  Duration relayDelay = const Duration(milliseconds: 20);
+
   /// Lets nobody use a microphone.
   bool isMicrophoneBlocked = false;
 
@@ -215,6 +218,18 @@ class _Repository implements CallRepository {
   });
 
   @override
+  Future<List<Map<String, dynamic>>> relays(String callId) async {
+    // Like the real function: only for a call that is known and not over.
+    final isLive = server._rows.any(
+      (row) => row.id == callId && row.has(me) && row.isLive,
+    );
+    await Future<void>.delayed(server.relayDelay);
+    return [
+      if (isLive) {'urls': 'turn:relay.test', 'username': me},
+    ];
+  }
+
+  @override
   Stream<String?> changes(String userId) {
     late final StreamController<String?> channel;
     channel = StreamController<String?>(
@@ -267,6 +282,7 @@ class FakeCallPeer implements CallPeer {
   final FakeCalls server;
   final _connection = StreamController<PeerConnection>.broadcast();
   final _candidates = StreamController<Map<String, dynamic>>.broadcast();
+  List<Map<String, dynamic>> relays = const [];
   int offers = 0;
   int restarts = 0;
   bool isMicOn = true;
@@ -294,7 +310,8 @@ class FakeCallPeer implements CallPeer {
   }
 
   @override
-  Future<void> connect() async {}
+  Future<void> connect({List<Map<String, dynamic>> relays = const []}) async =>
+      this.relays = relays;
 
   void _described() {
     _hasLocal = true;

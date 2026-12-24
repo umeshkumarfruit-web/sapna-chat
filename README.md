@@ -131,7 +131,7 @@ Nothing in the app is sample data any more.
 
 ## Calls
 
-**How it works.** `CallController` runs the one call of a device, whatever page is open. `CallPeer` is the WebRTC side: microphone, camera and the direct connection. The database decides who may call whom, notices when someone is busy, and keeps the history. Sound and picture go **directly from device to device** and are encrypted on the way by WebRTC. Nothing is recorded.
+**How it works.** `CallController` runs the one call of a device, whatever page is open. `CallPeer` is the WebRTC side: microphone, camera and the direct connection. The database decides who may call whom, notices when someone is busy, and keeps the history. Sound and picture go **directly from device to device**, or through a relay when the networks do not allow that. WebRTC encrypts them on the way, and the relay cannot read them. Nothing is recorded.
 
 **Web builds** need `--dart-define=WEBRTC_USE_HTML_ELEMENT_VIEW=true`, as in `.github/workflows/deploy.yml`. The browser then shows the video itself. Without it, pictures can stay black.
 
@@ -144,7 +144,7 @@ Nothing in the app is sample data any more.
 **Known limitations**
 
 - It rings only while the other person has the app open. Ringing a closed app needs push notifications: [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md).
-- Some pairs of networks, often mobile data or offices, do not allow a direct connection. The app then says so. A relay (TURN) server would solve it, but relays all sound and picture and usually costs money. Add one to the server list in `call_peer.dart`, with short-lived passwords from a server function.
+- Some pairs of networks, often mobile data or offices, do not allow a direct connection. A relay (TURN) solves this. Set it up once: [CALLS_SETUP.md](CALLS_SETUP.md). Without it, such calls fail and the app says so.
 - A direct connection shows each device the internet address of the other. Only friends can call each other.
 - On Android, the system can silence the microphone while the app is in the background.
 - "Camera off" sends black pictures. The camera light may stay on.
@@ -161,6 +161,7 @@ Nothing in the app is sample data any more.
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables and functions |
 | [SECURITY.md](SECURITY.md) | Access rules and launch checklist |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Put it online for free: GitHub Pages, Supabase, Google sign-in |
+| [CALLS_SETUP.md](CALLS_SETUP.md) | The relay that calls on mobile data need |
 | [CALLS_REPORT.md](CALLS_REPORT.md) | How calls were tested |
 | [PHASE_4_REPORT.md](PHASE_4_REPORT.md) | What was tested, and what was not |
 | [PHASE_3_REPORT.md](PHASE_3_REPORT.md), [PHASE_2_REPORT.md](PHASE_2_REPORT.md) | The same for earlier phases |

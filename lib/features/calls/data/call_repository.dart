@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -27,6 +28,10 @@ abstract interface class CallRepository {
   Future<CallModel> end(String callId);
   Future<CallModel> keepAlive(String callId);
   Future<void> clear();
+
+  /// Relay servers for this call, with passwords that expire. Never fails: the
+  /// list is empty when there are none, and only a direct connection can work.
+  Future<List<Map<String, dynamic>>> relays(String callId);
 
   /// The id of a call that changed. Null after every (re)connect, because
   /// anything may have changed in between.
@@ -117,6 +122,22 @@ class SupabaseCallRepository implements CallRepository {
 
   @override
   Future<void> clear() => guardRequest(() => _client.rpc<void>('clear_calls'));
+
+  @override
+  Future<List<Map<String, dynamic>>> relays(String callId) async {
+    try {
+      final response = await _client.functions
+          .invoke('call-servers', body: {'call_id': callId})
+          .timeout(const Duration(seconds: 6));
+      final servers = (response.data as Map)['iceServers'] as List;
+      return [
+        for (final server in servers) Map<String, dynamic>.from(server as Map),
+      ];
+    } on Object catch (error) {
+      debugPrint('No relay for this call: ${error.runtimeType}');
+      return const [];
+    }
+  }
 
   @override
   Stream<String?> changes(String userId) {

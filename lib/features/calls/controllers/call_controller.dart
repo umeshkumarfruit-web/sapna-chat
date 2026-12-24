@@ -151,7 +151,7 @@ class CallController extends Notifier<ActiveCall?> {
       ),
     );
     try {
-      await _prepare(session);
+      await _openMedia(session);
       if (!_isCurrent(session)) return;
       session.isPlaced = true;
       final call = await _calls.start(session.id, peer.id, type);
@@ -167,6 +167,9 @@ class CallController extends Notifier<ActiveCall?> {
       }
       _ringer.outgoing();
       session.deadline = Timer(ringTime, () => _giveUp(session, 'No answer'));
+      // The server gives relays only to a call that it knows.
+      await _connect(session, _calls.relays(session.id));
+      if (!_isCurrent(session)) return;
       _listen(session);
     } on Object catch (error) {
       _fail(session, AppException.from(error));
@@ -183,11 +186,14 @@ class CallController extends Notifier<ActiveCall?> {
     session.deadline?.cancel();
     state = call.copyWith(phase: CallPhase.connecting);
     try {
-      await _prepare(session);
+      final relays = _calls.relays(session.id);
+      await _openMedia(session);
       if (!_isCurrent(session)) return;
       await _calls.accept(session.id);
       if (!_isCurrent(session)) return;
       _accepted(session);
+      await _connect(session, relays);
+      if (!_isCurrent(session)) return;
       _listen(session);
       session.askForOffer(_retry, Duration.zero);
     } on Object catch (error) {
@@ -215,7 +221,7 @@ class CallController extends Notifier<ActiveCall?> {
 
   bool _isCurrent(_Session session) => identical(_session, session);
 
-  Future<void> _prepare(_Session session) async {
+  Future<void> _openMedia(_Session session) async {
     final call = state!;
     await session.peer.openMedia(video: call.isVideo);
     if (!_isCurrent(session)) return;
@@ -223,7 +229,15 @@ class CallController extends Notifier<ActiveCall?> {
       isCameraOn: session.peer.hasCamera,
       isSpeakerOn: call.isVideo,
     );
-    await session.peer.connect();
+  }
+
+  Future<void> _connect(
+    _Session session,
+    Future<List<Map<String, dynamic>>> relays,
+  ) async {
+    final servers = await relays;
+    if (!_isCurrent(session)) return;
+    await session.peer.connect(relays: servers);
     if (!_isCurrent(session)) return;
     session
       ..watch(session.peer.connection, (event) => _connection(session, event))
