@@ -51,8 +51,10 @@ List<Widget> callControls(WidgetRef ref, ActiveCall call) {
       CallButton(
         icon: call.isSpeakerOn
             ? Icons.volume_up_rounded
+            : call.hasHeadset
+            ? Icons.headset_rounded
             : Icons.volume_down_rounded,
-        label: 'Speaker',
+        label: call.hasHeadset && !call.isSpeakerOn ? 'Headset' : 'Speaker',
         isActive: call.isSpeakerOn,
         onPressed: calls.toggleSpeaker,
       ),

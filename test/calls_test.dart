@@ -120,6 +120,146 @@ void main() {
     await app.close();
   });
 
+  group('With the app closed or in the background,', () {
+    void show(WidgetTester tester, {required bool isShown}) {
+      for (final step
+          in isShown
+              ? const [
+                  AppLifecycleState.hidden,
+                  AppLifecycleState.inactive,
+                  AppLifecycleState.resumed,
+                ]
+              : const [
+                  AppLifecycleState.inactive,
+                  AppLifecycleState.hidden,
+                  AppLifecycleState.paused,
+                ]) {
+        tester.binding.handleAppLifecycleStateChanged(step);
+      }
+    }
+
+    for (final label in ['Answer', 'a touch']) {
+      appTest('$label starts the app with the call', (tester) async {
+        final isAnswer = label == 'Answer';
+        backend.calls.ring('p-naina', 'u1', CallType.audio).ignore();
+        await tester.pump(const Duration(milliseconds: 100));
+        final id = backend.calls.lastId;
+        backend.push.launchCall = (callId: id, isAnswer: isAnswer);
+        final app = await open(tester, AppRoutes.splash);
+        await app.settle(5000);
+        expect(app.location, AppRoutes.call);
+        expect(
+          mine(app)?.phase,
+          isAnswer ? CallPhase.connecting : CallPhase.incoming,
+        );
+        expect(backend.ringer.sound, isAnswer ? isNull : 'incoming');
+        expect(app.container.read(openingCallProvider), isFalse);
+        expect(backend.push.log, contains('quiet $id'));
+        app.container.read(callProvider.notifier).hangUp();
+        await app.settle();
+        expect(app.location, AppRoutes.chats);
+        await app.close();
+      });
+    }
+
+    appTest('a call that is over opens nothing', (tester) async {
+      final app = await open(tester, AppRoutes.settings);
+      backend.push.openedCallsOut.add((callId: 'k1', isAnswer: true));
+      await tester.pump();
+      await tester.pump();
+      expect(app.container.read(openingCallProvider), isTrue);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await app.settle(500);
+      expect(app.container.read(openingCallProvider), isFalse);
+      expect(mine(app), isNull);
+      expect(app.location, AppRoutes.settings);
+      await app.close();
+    });
+
+    appTest('a locked phone shows the call and nothing else', (tester) async {
+      backend.isPhoneLocked = true;
+      final app = await open(tester, AppRoutes.settings);
+      show(tester, isShown: false);
+      naina.calls.start(backend.people.users['u1']!, CallType.audio).ignore();
+      await app.settle(800);
+      backend.push.openedCallsOut.add((callId: mine(app)!.id, isAnswer: false));
+      show(tester, isShown: true);
+      await app.settle();
+      expect(find.text('Accept'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.tap(find.text('Decline'));
+      await app.settle();
+      expect(app.location, AppRoutes.settings);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      show(tester, isShown: false);
+      show(tester, isShown: true);
+      await app.settle(200);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await app.close();
+    });
+
+    appTest('only the notification rings, until the app is opened', (
+      tester,
+    ) async {
+      final app = await open(tester, AppRoutes.settings);
+      show(tester, isShown: false);
+      naina.calls.start(backend.people.users['u1']!, CallType.audio).ignore();
+      await app.settle(800);
+      expect(mine(app)?.phase, CallPhase.incoming);
+      expect(backend.ringer.sound, isNull);
+      show(tester, isShown: true);
+      await app.settle(200);
+      expect(backend.ringer.sound, 'incoming');
+      expect(backend.push.log, contains('quiet ${mine(app)!.id}'));
+      naina.calls.hangUp();
+      await app.settle();
+      expect(backend.ringer.sound, isNull);
+      await app.close();
+    });
+
+    appTest('without notifications the app rings itself', (tester) async {
+      backend.push.ringsCalls = false;
+      final app = await open(tester, AppRoutes.settings);
+      show(tester, isShown: false);
+      naina.calls.start(backend.people.users['u1']!, CallType.audio).ignore();
+      await app.settle(800);
+      expect(backend.ringer.sound, 'incoming');
+      show(tester, isShown: true);
+      naina.calls.hangUp();
+      await app.settle();
+      await app.close();
+    });
+  });
+
+  appTest('buds take over the sound, and give it back', (tester) async {
+    final app = await talking(tester, button: 'Video call');
+    expect(device('u1').isSpeakerOn, isTrue);
+    device('u1').onHeadset!(isConnected: true);
+    await app.settle(200);
+    expect(device('u1').isSpeakerOn, isFalse);
+    device('u1').onHeadset!(isConnected: false);
+    await app.settle(200);
+    expect(device('u1').isSpeakerOn, isTrue);
+    naina.calls.hangUp();
+    await app.settle(6000);
+    await app.close();
+  });
+
+  appTest('with buds, the speaker is one touch away', (tester) async {
+    final app = await talking(tester);
+    device('u1').onHeadset!(isConnected: true);
+    await app.settle(200);
+    await tester.tap(find.text('Headset'));
+    await app.settle(200);
+    expect(device('u1').isSpeakerOn, isTrue);
+    await tester.tap(find.text('Speaker'));
+    await app.settle(200);
+    expect(device('u1').isSpeakerOn, isFalse);
+    naina.calls.hangUp();
+    await app.settle(6000);
+    await app.close();
+  });
+
   appTest('declining tells the caller', (tester) async {
     final app = await open(tester, AppRoutes.contacts);
     naina.calls.start(backend.people.users['u1']!, CallType.audio).ignore();

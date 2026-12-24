@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -16,7 +17,21 @@ class CallRinger {
   Timer? _buzz;
 
   void incoming() {
-    _play('assets/sounds/ringtone.wav', AudioPlayer());
+    // Follows the ringtone volume of the phone, not that of music.
+    final player = AudioPlayer(
+      handleInterruptions: false,
+      androidApplyAudioAttributes: false,
+    );
+    _play(
+      'assets/sounds/ringtone.wav',
+      player,
+      prepare: () => player.setAndroidAudioAttributes(
+        const AndroidAudioAttributes(
+          usage: AndroidAudioUsage.notificationRingtone,
+          contentType: AndroidAudioContentType.sonification,
+        ),
+      ),
+    );
     unawaited(HapticFeedback.vibrate());
     _buzz = Timer.periodic(
       const Duration(seconds: 2),
@@ -31,11 +46,16 @@ class CallRinger {
     AudioPlayer(handleInterruptions: false, androidApplyAudioAttributes: false),
   );
 
-  void _play(String asset, AudioPlayer player) {
+  void _play(
+    String asset,
+    AudioPlayer player, {
+    Future<void> Function()? prepare,
+  }) {
     stop();
     _player = player;
     unawaited(() async {
       try {
+        await prepare?.call();
         await player.setAsset(asset);
         await player.setLoopMode(LoopMode.one);
         if (identical(_player, player)) await player.play();

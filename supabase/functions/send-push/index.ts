@@ -1,5 +1,6 @@
-// Sends the notifications for one message through Firebase Cloud Messaging.
-// Called by the database (migration 024), never by the app.
+// Sends the notifications for one message, or for a call that starts or stops
+// ringing, through Firebase Cloud Messaging. Called by the database (migrations
+// 024 and 029), never by the app.
 //
 // Secret: FIREBASE_SERVICE_ACCOUNT, the whole JSON file.
 // Supabase adds SUPABASE_URL and the server keys by itself.
@@ -19,6 +20,51 @@ interface PushRow {
   sent_at: string;
   reply_key: string;
 }
+
+interface CallRow {
+  token: string;
+  call_type: string;
+  title: string;
+  sent_at: string;
+  is_ringing: boolean;
+  call_key: string | null;
+}
+
+/** One notification for one device. */
+interface Push {
+  token: string;
+  // Data only: the app draws the notification itself, because Firebase cannot
+  // add a reply field or ring.
+  data: Record<string, string>;
+  /** How long Firebase keeps it for a phone without internet. */
+  ttl?: string;
+}
+
+const messagePush = (row: PushRow): Push => ({
+  token: row.token,
+  data: {
+    conversation_id: row.conversation_id,
+    title: row.title,
+    body: row.body,
+    sent_at: String(Date.parse(row.sent_at)),
+    reply_key: row.reply_key,
+  },
+});
+
+const callPush = (callId: string, row: CallRow): Push => ({
+  token: row.token,
+  data: row.is_ringing
+    ? {
+      call_id: callId,
+      call_type: row.call_type,
+      title: row.title,
+      sent_at: String(Date.parse(row.sent_at)),
+      call_key: row.call_key ?? "",
+    }
+    : { call_id: callId, ended: "true" },
+  // A call that is over must not ring later.
+  ttl: "45s",
+});
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 
@@ -88,7 +134,7 @@ async function accessToken(account: ServiceAccount): Promise<string> {
   return access.token;
 }
 
-async function send(row: PushRow, account: ServiceAccount): Promise<boolean> {
+async function send(push: Push, account: ServiceAccount): Promise<boolean> {
   const response = await fetch(
     `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
     {
@@ -100,17 +146,10 @@ async function send(row: PushRow, account: ServiceAccount): Promise<boolean> {
       body: JSON.stringify({
         message: {
           // The app registers its Firebase installation ID.
-          fid: row.token,
-          // Data only: the app draws the notification itself, because Firebase
-          // cannot add a reply field. High priority wakes a sleeping phone.
-          data: {
-            conversation_id: row.conversation_id,
-            title: row.title,
-            body: row.body,
-            sent_at: String(Date.parse(row.sent_at)),
-            reply_key: row.reply_key,
-          },
-          android: { priority: "HIGH" },
+          fid: push.token,
+          data: push.data,
+          // High priority wakes a sleeping phone.
+          android: { priority: "HIGH", ...(push.ttl && { ttl: push.ttl }) },
         },
       }),
     },
@@ -119,7 +158,7 @@ async function send(row: PushRow, account: ServiceAccount): Promise<boolean> {
   const answer = await response.text();
   // The app was removed from that device.
   if (response.status === 404 && answer.includes("UNREGISTERED")) {
-    await database(`push_tokens?token=eq.${encodeURIComponent(row.token)}`, {
+    await database(`push_tokens?token=eq.${encodeURIComponent(push.token)}`, {
       method: "DELETE",
     });
   } else {
@@ -143,19 +182,22 @@ Deno.serve(async (request: Request) => {
     if (!(await isSecret(request.headers.get("x-push-secret")))) {
       return new Response("Forbidden", { status: 403 });
     }
-    const { message_id } = await request.json();
+    const { message_id, call_id, user_id } = await request.json();
     const account: ServiceAccount = JSON.parse(env("FIREBASE_SERVICE_ACCOUNT"));
-    const response = await database("rpc/get_push_messages", {
-      method: "POST",
-      body: JSON.stringify({ message_id }),
-    });
-    const rows: PushRow[] = await response.json();
-    const results = await Promise.allSettled(rows.map((r) => send(r, account)));
+    const ask = async (name: string, params: unknown) => {
+      const init = { method: "POST", body: JSON.stringify(params) };
+      return (await database(`rpc/${name}`, init)).json();
+    };
+    const pushes: Push[] = call_id
+      ? (await ask("get_call_pushes", { call_id, user_id }))
+        .map((row: CallRow) => callPush(call_id, row))
+      : (await ask("get_push_messages", { message_id })).map(messagePush);
+    const results = await Promise.allSettled(pushes.map((p) => send(p, account)));
     for (const r of results) {
       if (r.status === "rejected") console.error(String(r.reason));
     }
     const sent = results.filter((r) => r.status === "fulfilled" && r.value);
-    return Response.json({ devices: rows.length, sent: sent.length });
+    return Response.json({ devices: pushes.length, sent: sent.length });
   } catch (error) {
     console.error(String(error));
     return new Response("Not sent", { status: 500 });

@@ -8,6 +8,8 @@ import '../../core/router/app_routes.dart';
 import '../../core/router/auth_redirect.dart';
 import '../../core/router/router_gate.dart';
 import '../authentication/providers/auth_provider.dart';
+import '../calls/controllers/call_controller.dart';
+import 'call_notifications.dart';
 import 'push_service.dart';
 
 /// Connects push messages with the session and the screens. Runs for as long
@@ -22,6 +24,8 @@ class PushController extends Notifier<void> {
 
   PushService get _push => ref.read(pushServiceProvider);
 
+  CallController get _calls => ref.read(callProvider.notifier);
+
   @override
   void build() {
     final push = ref.watch(pushServiceProvider);
@@ -34,6 +38,8 @@ class PushController extends Notifier<void> {
         if (_isReading(message.chatId)) return;
         unawaited(push.show(message));
       }),
+      push.calls.listen(_calls.pushed),
+      push.openedCalls.listen(_openCall),
     ];
     final lifecycle = AppLifecycleListener(onResume: _clearOpenChat);
     router.routerDelegate.addListener(_routeChanged);
@@ -58,6 +64,11 @@ class PushController extends Notifier<void> {
     unawaited(
       push.launchedFrom().then((chatId) {
         if (chatId != null && ref.mounted) _open(chatId);
+      }),
+    );
+    unawaited(
+      push.launchedCall().then((tap) {
+        if (tap != null && ref.mounted) _openCall(tap);
       }),
     );
   }
@@ -97,6 +108,9 @@ class PushController extends Notifier<void> {
     _token = null;
     await _push.disable();
   }
+
+  void _openCall(CallTap tap) =>
+      unawaited(_calls.open(tap.callId, answer: tap.isAnswer));
 
   void _open(String chatId) =>
       ref.read(routerProvider).go(AppRoutes.chat(chatId));

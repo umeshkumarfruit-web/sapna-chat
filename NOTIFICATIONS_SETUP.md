@@ -2,7 +2,7 @@
 
 A new message shows a notification with sound on the home and lock screen, also when the app is closed. **Reply** answers from the notification without opening the app. Firebase Cloud Messaging is free, and needs no paid Firebase plan.
 
-This works on **Android**. The iPhone needs a paid Apple developer account and more work, and the web version sends nothing yet. Incoming calls still ring only while the app is open.
+This works on **Android**. The iPhone needs a paid Apple developer account and more work, and the web version sends nothing yet. A call rings in the same way, with **Decline** and **Answer**, and opens above the lock screen.
 
 The code is finished. These steps connect your own Firebase project, once.
 
@@ -22,7 +22,7 @@ In Firebase, open **Project settings > Service accounts > Generate new private k
 
 ## 3. Update the database
 
-Run `supabase/migrations/024_send_push_notifications.sql`, `025_create_stories.sql`, `026_create_message_receipt_functions.sql`, `027_delete_conversation.sql` and `028_create_group_calls.sql`, with `supabase db push` or in the **SQL Editor**. `018` to `023` must have run before.
+Run `supabase/migrations/024_send_push_notifications.sql`, `025_create_stories.sql`, `026_create_message_receipt_functions.sql`, `027_delete_conversation.sql`, `028_create_group_calls.sql` and `029_send_call_notifications.sql`, with `supabase db push` or in the **SQL Editor**. `018` to `023` must have run before.
 
 ## 4. Publish the function
 
@@ -72,5 +72,7 @@ Install it on two phones, sign in with two accounts that are friends, and allow 
 2. The function asks `get_push_messages` whom to notify. Muted chats, blocked people, messages already read and people who turned notifications off are left out. With **Show message preview** off, the text is only "New message".
 3. Firebase wakes the app, which draws the notification itself: Firebase cannot add a reply field.
 4. A reply goes to `reply_from_notification` with the key of that notification. The key works in one conversation, for 7 days, until that phone signs out. The database keeps only its hash.
+
+Calls take the same way: a trigger on `call_members` announces that a phone should ring, and later that it should stop. **Decline** goes to `decline_from_notification` with a key that works for that call only, for 2 minutes.
 
 The name of the sender and the preview pass through Google's servers.

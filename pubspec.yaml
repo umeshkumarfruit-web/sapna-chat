@@ -1,13 +1,14 @@
 name: sapna_chat
 description: Sapna Chat - a white and orange messaging app. Chats and calls between friends.
 publish_to: 'none'
-version: 5.4.1+10
+version: 5.5.0+11
 
 environment:
   sdk: ^3.13.0
   flutter: '>=3.47.0'
 
 dependencies:
+  audio_session: ^0.2.4
   cached_network_image: ^4.0.1
   file_picker: ^13.6.3
   firebase_app_installations: ^0.5.3

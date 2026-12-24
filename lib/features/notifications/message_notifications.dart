@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../config/app_config.dart';
 import '../../core/config/environment_config.dart';
 import '../../core/theme/app_colors.dart';
+import 'call_notifications.dart';
 
 /// What the server sends about one new message.
 @immutable
@@ -98,12 +99,17 @@ abstract final class MessageNotifications {
         AndroidFlutterLocalNotificationsPlugin
       >();
 
-  static Future<void> start({void Function(String chatId)? onOpened}) async {
+  static Future<void> start({
+    void Function(String chatId)? onOpened,
+    void Function(CallTap tap)? onCall,
+  }) async {
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_notification'),
       ),
       onDidReceiveNotificationResponse: (response) {
+        final call = CallNotifications.readTap(response);
+        if (call != null) onCall?.call(call);
         final message = PushMessage.fromPayload(response.payload);
         if (message != null) onOpened?.call(message.chatId);
       },
@@ -111,14 +117,14 @@ abstract final class MessageNotifications {
     );
     await _android?.deleteNotificationChannel(channelId: _oldChannelId);
     await _android?.createNotificationChannel(_channel);
+    await CallNotifications.createChannel();
   }
 
-  /// The conversation whose notification started the app.
-  static Future<String?> launchedFrom() async {
+  /// The touch that started the app.
+  static Future<NotificationResponse?> launchedBy() async {
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch == null || !launch.didNotificationLaunchApp) return null;
-    return PushMessage.fromPayload(launch.notificationResponse?.payload)
-        ?.chatId;
+    return launch.notificationResponse;
   }
 
   static Future<void> show(PushMessage message) => _add(
@@ -229,6 +235,22 @@ abstract final class NotificationReply {
     pause: pause,
   );
 
+  /// Tells the caller that nobody will answer.
+  static Future<bool> decline(
+    String callKey, {
+    http.Client? client,
+    String url = EnvironmentConfig.supabaseUrl,
+    String key = EnvironmentConfig.supabasePublishableKey,
+    Duration pause = const Duration(seconds: 1),
+  }) => _post(
+    'decline_from_notification',
+    {'call_key': callKey},
+    client: client,
+    url: url,
+    key: key,
+    pause: pause,
+  );
+
   static Future<bool> send(
     String replyKey,
     String text, {
@@ -281,10 +303,15 @@ abstract final class NotificationReply {
   }
 }
 
-/// Android calls this, in an isolate of its own, for a message that arrives
-/// while the app is closed or in the background.
+/// Android calls this, in an isolate of its own, for a message or a call that
+/// arrives while the app is closed or in the background.
 @pragma('vm:entry-point')
 Future<void> onBackgroundPush(RemoteMessage push) async {
+  final call = CallPush.parse(push.data);
+  if (call != null) {
+    await MessageNotifications.start();
+    return CallNotifications.show(call);
+  }
   final message = PushMessage.parse(push.data);
   if (message == null) return;
   await MessageNotifications.start();
@@ -293,10 +320,17 @@ Future<void> onBackgroundPush(RemoteMessage push) async {
 }
 
 /// Android calls this, in an isolate of its own, for an answer typed into a
-/// notification.
+/// notification, and for a declined call.
 @pragma('vm:entry-point')
 Future<void> onNotificationReply(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
+  final call = CallPush.fromPayload(response.payload);
+  if (call != null) {
+    if (response.actionId == CallNotifications.declineAction) {
+      await NotificationReply.decline(call.key);
+    }
+    return;
+  }
   await MessageNotifications.start();
   await MessageNotifications.reply(response);
 }

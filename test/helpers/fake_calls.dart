@@ -122,6 +122,7 @@ class FakeCalls {
   /// Lets nobody use a microphone.
   bool isMicrophoneBlocked = false;
 
+  String get lastId => _rows.last.id;
   List<CallStatus> get statuses => [for (final row in _rows) row.status];
 
   CallRepository of(String me) => _Repository(this, me);
@@ -424,6 +425,9 @@ class FakeCallDevice implements CallDevice {
   Future<void> flipCamera({required bool front}) async {}
   @override
   Future<void> setSpeaker({required bool on}) async => isSpeakerOn = on;
+
+  @override
+  void Function({required bool isConnected})? onHeadset;
   @override
   Future<bool> shareScreen({required VoidCallback onEnded}) async {
     if (refusesSharing) return false;

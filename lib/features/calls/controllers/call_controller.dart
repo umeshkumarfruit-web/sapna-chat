@@ -8,6 +8,8 @@ import '../../../core/errors/app_exceptions.dart';
 import '../../../models/call_model.dart';
 import '../../../models/user_model.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../notifications/call_notifications.dart';
+import '../../notifications/push_service.dart';
 import '../../settings/providers/user_settings_provider.dart';
 import '../data/call_repository.dart';
 import '../services/call_peer.dart';
@@ -53,6 +55,7 @@ class ActiveCall {
     this.isCameraOn = false,
     this.isFrontCamera = true,
     this.isSpeakerOn = false,
+    this.hasHeadset = false,
     this.isSharing = false,
     this.connectedAt,
     this.notice,
@@ -76,6 +79,9 @@ class ActiveCall {
   final bool isCameraOn;
   final bool isFrontCamera;
   final bool isSpeakerOn;
+
+  /// Buds or a headset are connected. They are used unless the speaker is on.
+  final bool hasHeadset;
 
   /// The others see this device's screen.
   final bool isSharing;
@@ -110,6 +116,7 @@ class ActiveCall {
     bool? isCameraOn,
     bool? isFrontCamera,
     bool? isSpeakerOn,
+    bool? hasHeadset,
     bool? isSharing,
     DateTime? connectedAt,
     String? notice,
@@ -125,6 +132,7 @@ class ActiveCall {
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isFrontCamera: isFrontCamera ?? this.isFrontCamera,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+    hasHeadset: hasHeadset ?? this.hasHeadset,
     isSharing: isSharing ?? this.isSharing,
     connectedAt: connectedAt ?? this.connectedAt,
     notice: notice ?? this.notice,
@@ -148,6 +156,34 @@ final callEventsProvider = Provider<Stream<String?>>((ref) {
   });
   return events.stream;
 });
+
+/// True from a touch on the notification of a call until the call is on the
+/// screen. The app may be above the lock screen then, so it shows nothing else.
+final openingCallProvider = NotifierProvider<OpeningCall, bool>(
+  OpeningCall.new,
+);
+
+class OpeningCall extends Notifier<bool> {
+  static const Duration _limit = Duration(seconds: 15);
+  Timer? _timer;
+
+  @override
+  bool build() {
+    ref.onDispose(() => _timer?.cancel());
+    return false;
+  }
+
+  void start() {
+    _timer?.cancel();
+    _timer = Timer(_limit, stop);
+    state = true;
+  }
+
+  void stop() {
+    _timer?.cancel();
+    state = false;
+  }
+}
 
 /// The one call of this device, from the first ring to the end. Runs for the
 /// whole session, so a call survives moving around in the app.
@@ -177,12 +213,16 @@ class CallController extends Notifier<ActiveCall?> {
     });
     if (ref.watch(userIdProvider) == null) return null;
     final events = ref.watch(callEventsProvider).listen(_changed);
-    ref.onDispose(events.cancel);
+    final lifecycle = AppLifecycleListener(onResume: _ringHere);
+    ref
+      ..onDispose(events.cancel)
+      ..onDispose(lifecycle.dispose);
     return null;
   }
 
   CallRepository get _calls => ref.read(callRepositoryProvider);
   CallRinger get _ringer => ref.read(callRingerProvider);
+  PushService get _push => ref.read(pushServiceProvider);
   bool get _isFree => state == null || state!.phase == CallPhase.over;
 
   // Starting and ending --------------------------------------------------------
@@ -232,6 +272,7 @@ class CallController extends Notifier<ActiveCall?> {
       return;
     }
     _ringer.stop();
+    unawaited(_push.clearCall(session.id));
     session.deadline?.cancel();
     state = call.copyWith(phase: CallPhase.connecting);
     try {
@@ -271,6 +312,8 @@ class CallController extends Notifier<ActiveCall?> {
     _goodbye?.cancel();
     final session = _Session(call.id, ref.read(callDeviceProvider)());
     _session = session;
+    session.device.onHeadset = ({required isConnected}) =>
+        _headsetChanged(session, isConnected: isConnected);
     state = call;
     return session;
   }
@@ -283,7 +326,7 @@ class CallController extends Notifier<ActiveCall?> {
     if (!_isCurrent(session)) return;
     state = state!.copyWith(
       isCameraOn: session.device.hasCamera,
-      isSpeakerOn: call.isVideo,
+      isSpeakerOn: call.isVideo && !state!.hasHeadset,
     );
   }
 
@@ -330,6 +373,7 @@ class CallController extends Notifier<ActiveCall?> {
     if (!_isCurrent(session)) return;
     _session = null;
     _ringer.stop();
+    if (!state!.isCaller) unawaited(_push.clearCall(session.id));
     unawaited(session.close());
     if (notice == null) {
       state = null;
@@ -378,7 +422,58 @@ class CallController extends Notifier<ActiveCall?> {
     }
   }
 
-  void _ring(CallModel call) {
+  /// Firebase woke the app. Usually the channel already brought this news.
+  void pushed(CallPush push) {
+    if (push.isOver) unawaited(_push.clearCall(push.callId));
+    unawaited(_changed(push.callId));
+  }
+
+  /// Shows a call that was opened from its notification.
+  Future<void> open(String callId, {required bool answer}) async {
+    final opening = ref.read(openingCallProvider.notifier)..start();
+    for (var attempt = 0; _isFree && attempt < 4; attempt++) {
+      try {
+        final call = await _calls.fetch(callId);
+        if (!ref.mounted) return;
+        if (call != null && call.status == CallStatus.ringing && _isFree) {
+          _ring(call, isAnswered: answer);
+        }
+        break;
+      } on AppException catch (error) {
+        // A phone that just woke up may need a moment to get online.
+        if (!ref.mounted || !error.isTemporary) break;
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (!ref.mounted) return;
+      }
+    }
+    if (!ref.mounted) return;
+    unawaited(_push.clearCall(callId));
+    // Too late, or it could not be loaded.
+    if (_session?.id != callId) return opening.stop();
+    if (answer) await accept();
+  }
+
+  /// Off the screen, the notification rings instead.
+  bool get _isNotificationRinging =>
+      _push.ringsCalls &&
+      const {
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      }.contains(WidgetsBinding.instance.lifecycleState);
+
+  /// Takes over from the notification, if there is one.
+  void _ringHere() {
+    final call = state;
+    if (call == null || call.phase != CallPhase.incoming) return;
+    if (_isNotificationRinging) return;
+    unawaited(_push.clearCall(call.id));
+    if (ref.read(userSettingsProvider).value?.notificationsEnabled ?? true) {
+      _ringer.incoming();
+    }
+  }
+
+  void _ring(CallModel call, {bool isAnswered = false}) {
     final session = _open(
       ActiveCall(
         id: call.id,
@@ -399,9 +494,7 @@ class CallController extends Notifier<ActiveCall?> {
       ringTime + const Duration(seconds: 15),
       () => _finish(session, null),
     );
-    if (ref.read(userSettingsProvider).value?.notificationsEnabled ?? true) {
-      _ringer.incoming();
-    }
+    if (!isAnswered) _ringHere();
   }
 
   /// Answers can overtake each other: an older one is ignored.
@@ -694,6 +787,15 @@ class CallController extends Notifier<ActiveCall?> {
     if (call == null || session == null) return;
     state = call.copyWith(isSpeakerOn: !call.isSpeakerOn);
     unawaited(_applySpeaker(session, on: !call.isSpeakerOn));
+  }
+
+  /// Buds that are put in take over the sound. Without them, a video call goes
+  /// back to the speaker.
+  void _headsetChanged(_Session session, {required bool isConnected}) {
+    if (!_isCurrent(session)) return;
+    final isSpeakerOn = state!.isVideo && !isConnected;
+    state = state!.copyWith(hasHeadset: isConnected, isSpeakerOn: isSpeakerOn);
+    unawaited(_applySpeaker(session, on: isSpeakerOn));
   }
 
   Future<void> _applySpeaker(_Session session, {required bool on}) async {

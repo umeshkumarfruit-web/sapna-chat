@@ -14,6 +14,7 @@ import 'package:sapna_chat/features/authentication/providers/auth_provider.dart'
 import 'package:sapna_chat/features/blocked_users/data/blocked_user_repository.dart';
 import 'package:sapna_chat/features/calls/data/call_repository.dart';
 import 'package:sapna_chat/features/calls/services/call_peer.dart';
+import 'package:sapna_chat/features/calls/services/call_platform.dart';
 import 'package:sapna_chat/features/calls/services/call_ringer.dart';
 import 'package:sapna_chat/features/chats/data/chat_repository.dart';
 import 'package:sapna_chat/features/contacts/data/contact_repository.dart';
@@ -89,6 +90,7 @@ class TestBackend {
   late final FakeChats chats = FakeChats.sample(people);
   late final FakeCalls calls = FakeCalls.sample(people);
   final FakeRinger ringer = FakeRinger();
+  bool isPhoneLocked = false;
   final FakeSettings settings = FakeSettings();
   final FakePresence presence = FakePresence();
   late final FakeStories stories = FakeStories.sample(people);
@@ -120,6 +122,7 @@ class TestBackend {
       pushServiceProvider.overrideWithValue(push),
       pushTokenRepositoryProvider.overrideWithValue(pushTokens),
       callRingerProvider.overrideWithValue(ringer),
+      hideBehindLockProvider.overrideWithValue(() async => isPhoneLocked),
       canSwitchSpeakerProvider.overrideWithValue(true),
     ],
   );

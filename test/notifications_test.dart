@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sapna_chat/core/router/app_routes.dart';
 import 'package:sapna_chat/features/authentication/providers/sign_out_provider.dart';
+import 'package:sapna_chat/features/notifications/call_notifications.dart';
 import 'package:sapna_chat/features/notifications/message_notifications.dart';
 
 import 'helpers/test_app.dart';
@@ -104,6 +105,45 @@ void main() {
     expect(message.sentAt.millisecondsSinceEpoch, 1700000000000);
     expect(PushMessage.parse(const {'other': 'x'}), isNull);
     expect(PushMessage.fromPayload('not json'), isNull);
+  });
+
+  test('a call survives the trip through the notification', () {
+    final call = CallPush.fromPayload(
+      CallPush.parse(const {
+        'call_id': 'k',
+        'title': 'Naina',
+        'call_type': 'video',
+        'sent_at': '1700000000000',
+        'call_key': 'key',
+      })!.payload,
+    )!;
+    expect(
+      (call.callId, call.caller, call.isVideo, call.isOver, call.key),
+      ('k', 'Naina', true, false, 'key'),
+    );
+    expect(call.sentAt.millisecondsSinceEpoch, 1700000000000);
+    expect(
+      CallPush.parse(const {'call_id': 'k', 'ended': 'true'})!.isOver,
+      isTrue,
+    );
+    expect(CallPush.fromPayload(_from('c1').payload), isNull);
+    expect(PushMessage.fromPayload(call.payload), isNull);
+  });
+
+  test('Decline tells the server without a session', () async {
+    late http.Request sent;
+    final isTold = await NotificationReply.decline(
+      'key',
+      url: 'https://abc.supabase.co',
+      key: 'sb_publishable_x',
+      client: MockClient((request) async {
+        sent = request;
+        return http.Response('', 204);
+      }),
+    );
+    expect(isTold, isTrue);
+    expect(sent.url.path, '/rest/v1/rpc/decline_from_notification');
+    expect(jsonDecode(sent.body), {'call_key': 'key'});
   });
 
   test('a closed app tells the server that a message arrived', () async {

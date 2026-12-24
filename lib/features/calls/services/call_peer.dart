@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/app_exceptions.dart';
+import 'call_platform.dart';
 import 'screen_capture.dart';
 
 enum PeerConnection { connected, interrupted, failed }
@@ -25,6 +26,9 @@ abstract interface class CallDevice {
   void setCamera({required bool on});
   Future<void> flipCamera({required bool front});
   Future<void> setSpeaker({required bool on});
+
+  /// Hears when buds or a headset are connected or gone.
+  set onHeadset(void Function({required bool isConnected}) listener);
 
   /// Sends the screen in place of the camera. False when the person decides
   /// against it. [onEnded] is called when the system stops it.
@@ -86,7 +90,11 @@ class WebRtcCallDevice implements CallDevice {
   final List<WebRtcCallPeer> _peers = [];
   MediaStream? _local;
   ScreenCapture? _screen;
+  bool _hasHeadset = false;
   bool _isClosed = false;
+
+  @override
+  void Function({required bool isConnected})? onHeadset;
 
   @override
   bool get hasCamera => _local?.getVideoTracks().isNotEmpty ?? false;
@@ -127,9 +135,31 @@ class WebRtcCallDevice implements CallDevice {
     }
     if (_isClosed) return _release(stream);
     _local = stream;
+    unawaited(CallPlatform.begin());
+    unawaited(_watchHeadset());
     await _view.initialize();
     if (_isClosed) return;
     _view.srcObject = stream;
+  }
+
+  /// Browsers choose the way of the sound themselves.
+  Future<void> _watchHeadset() async {
+    if (kIsWeb) return;
+    navigator.mediaDevices.ondevicechange = (_) => _attempt(_findHeadset);
+    await _attempt(_findHeadset);
+  }
+
+  Future<void> _findHeadset() async {
+    if (_isClosed) return;
+    final devices = await navigator.mediaDevices.enumerateDevices();
+    final isConnected = devices.any(
+      (device) =>
+          device.kind == 'audiooutput' &&
+          const {'bluetooth', 'wired-headset'}.contains(device.deviceId),
+    );
+    if (_isClosed || isConnected == _hasHeadset) return;
+    _hasHeadset = isConnected;
+    onHeadset?.call(isConnected: isConnected);
   }
 
   @override
@@ -232,7 +262,10 @@ class WebRtcCallDevice implements CallDevice {
     if (_isClosed) return;
     _isClosed = true;
     final stream = _local;
-    if (stream != null) await _attempt(() => _release(stream));
+    if (stream != null) {
+      unawaited(CallPlatform.end());
+      await _attempt(() => _release(stream));
+    }
     if (_screen case final screen?) await _attempt(screen.stop);
     await _disposeView(_view);
   }

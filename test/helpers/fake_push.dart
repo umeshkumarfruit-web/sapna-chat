@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:sapna_chat/core/errors/app_exceptions.dart';
+import 'package:sapna_chat/features/notifications/call_notifications.dart';
 import 'package:sapna_chat/features/notifications/message_notifications.dart';
 import 'package:sapna_chat/features/notifications/push_service.dart';
 
@@ -11,6 +12,22 @@ class FakePush implements PushService {
   final receivedOut = StreamController<PushMessage>.broadcast();
   final openedOut = StreamController<String>.broadcast();
   String? launchChat;
+
+  @override
+  bool ringsCalls = true;
+  final callsOut = StreamController<CallPush>.broadcast();
+  final openedCallsOut = StreamController<CallTap>.broadcast();
+  CallTap? launchCall;
+
+  @override
+  Stream<CallPush> get calls => callsOut.stream;
+  @override
+  Stream<CallTap> get openedCalls => openedCallsOut.stream;
+  @override
+  Future<CallTap?> launchedCall() =>
+      Future.delayed(const Duration(milliseconds: 50), () => launchCall);
+  @override
+  Future<void> clearCall(String callId) async => log.add('quiet $callId');
 
   @override
   Future<String?> enable() async {
