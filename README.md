@@ -1,6 +1,6 @@
 # Sapna Chat
 
-A white and orange messaging app built with Flutter. Real accounts, contacts, friend requests, one-to-one chats with photos, videos, documents and voice messages, and one-to-one audio and video calls. Stories still show sample data.
+A white and orange messaging app built with Flutter. Real accounts, contacts, friend requests, one-to-one chats with photos, videos, documents and voice messages, and one-to-one audio and video calls. Stories for friends that last 24 hours.
 
 ![Account screens](docs/screenshots/phase2_account.png)
 
@@ -52,8 +52,6 @@ lib/
   providers/     app_providers.dart: repositories and app-wide state
   services/
     supabase_service.dart
-    repositories/  interfaces the app depends on
-    mock/          sample data and mock implementations
     media_service.dart
   features/      splash, onboarding, authentication, home, chats, messages,
                  media_sharing, voice_notes, message_reactions,
@@ -71,18 +69,19 @@ Each feature owns its `screens`, `widgets` and `controllers`.
 
 | Real, from Supabase | Sample, until its phase |
 |---|---|
-| Login, session, logout | Stories |
-| My profile, username, picture | People inside sample stories |
+| Login, session, logout | |
+| My profile, username, picture | |
 | Contacts, friend requests, search, blocking | |
 | Other people's profiles, online status, last seen | |
 | Chats, messages, files, voice messages | |
 | Audio and video calls, call history | |
+| Stories with viewers, likes and replies | |
 | Theme, notification and privacy settings | |
 | Account deletion request | |
 
 Real features follow one path: screen, then provider, then repository in `features/<name>/data`, then `services/supabase_service.dart`. Only repositories talk to Supabase, and they turn every failure into an `AppException` with a message for people.
 
-Sample features still use the interfaces in `services/repositories`. Replace their mock classes in later phases.
+Nothing in the app is sample data any more.
 
 ## Contacts and friend requests
 
@@ -113,7 +112,9 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 
 **Realtime.** `inbox:<user id>` says which conversation changed, never what is in it. `typing:<conversation id>` carries typing signals, which are not stored. Both are private channels. Keep **Allow public access** off.
 
-**Notifications.** The database side is ready, but nothing is sent until the app has a Firebase project: [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md).
+**Notifications.** On Android, new messages show a notification with sound and a reply field. `024` and your own Firebase project turn them on: [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md).
+
+**Stories.** `025` creates them: words or a photo for friends, for 24 hours. The owner sees who watched and who liked. An answer lands in the chat with a small picture of the story, which opens it. Muting and reporting stories come later.
 
 **Environment variables.** None are new.
 
@@ -156,7 +157,7 @@ Sample features still use the interfaces in `services/repositories`. Replace the
 | [SUPABASE_SETUP.md](SUPABASE_SETUP.md) | Start here: project, tables, keys |
 | [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) | SMS provider, codes, live test |
 | [STORAGE_SETUP.md](STORAGE_SETUP.md) | Profile pictures and chat files |
-| [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md) | What push notifications still need |
+| [NOTIFICATIONS_SETUP.md](NOTIFICATIONS_SETUP.md) | How to turn on push notifications |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables and functions |
 | [SECURITY.md](SECURITY.md) | Access rules and launch checklist |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Put it online for free: GitHub Pages, Supabase, Google sign-in |

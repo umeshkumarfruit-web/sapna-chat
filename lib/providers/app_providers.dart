@@ -12,16 +12,7 @@ import '../models/user_model.dart';
 import '../models/user_presence_model.dart';
 import '../models/user_settings_model.dart';
 import '../services/media_service.dart';
-import '../services/mock/mock_repositories.dart';
-import '../services/mock/sample_users.dart';
-import '../services/repositories/repositories.dart';
 
-// Sample data for features that a later phase connects: stories.
-// Everything else is real; those repositories live in each feature's `data`
-// folder.
-final storyRepositoryProvider = Provider<StoryRepository>(
-  (ref) => const MockStoryRepository(),
-);
 final mediaServiceProvider = Provider<MediaService>((ref) => MediaService());
 
 // App-wide state.
@@ -71,15 +62,3 @@ final currentUserProvider = Provider<UserModel>((ref) {
     isOnline: isOnline,
   );
 });
-
-/// Everyone the sample screens can show. Sample data calls the signed-in
-/// person [SampleUsers.meId], whatever their real id is.
-final usersProvider = Provider<Map<String, UserModel>>((ref) {
-  final me = ref.watch(currentUserProvider);
-  final others = ref.watch(_otherUsersProvider);
-  return {SampleUsers.meId: me, ...others};
-});
-
-final _otherUsersProvider = Provider<Map<String, UserModel>>(
-  (ref) => {for (final user in SampleUsers.others()) user.id: user},
-);

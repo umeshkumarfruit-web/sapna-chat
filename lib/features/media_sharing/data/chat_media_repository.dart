@@ -31,6 +31,12 @@ final mediaLinkProvider = FutureProvider.autoDispose.family<String, String>((
   path,
 ) async {
   final link = await ref.watch(chatMediaRepositoryProvider).link(path);
+  keepWhileLinkWorks(ref);
+  return link;
+}, retry: (_, _) => null);
+
+/// Keeps the link of a provider until shortly before it runs out.
+void keepWhileLinkWorks(Ref ref) {
   final keep = ref.keepAlive();
   final timer = Timer(
     ChatMediaRepository.linkLife - const Duration(minutes: 3),
@@ -40,8 +46,7 @@ final mediaLinkProvider = FutureProvider.autoDispose.family<String, String>((
     },
   );
   ref.onDispose(timer.cancel);
-  return link;
-}, retry: (_, _) => null);
+}
 
 class SupabaseChatMediaRepository implements ChatMediaRepository {
   const SupabaseChatMediaRepository(this._client);

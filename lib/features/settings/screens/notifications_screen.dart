@@ -104,8 +104,9 @@ class NotificationsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         const PreviewNote(
-          'Notifications are not switched on for this app yet. The first two '
-          'choices are saved to your account, the others stay on this device.',
+          'The first two choices work now, on Android. The others are a preview. '
+          'Until they work, choose the sound and vibration in the settings of '
+          'your phone, and mute single chats in the chat list.',
         ),
       ],
     );

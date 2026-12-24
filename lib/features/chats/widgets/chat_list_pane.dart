@@ -96,6 +96,9 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
       slivers: [
         if (_query.isEmpty) const SliverToBoxAdapter(child: OnlineStrip()),
         SliverToBoxAdapter(child: _filters()),
+        // At the top, also when every chat is in the archive.
+        if (browsing && archived > 0)
+          SliverToBoxAdapter(child: _archivedRow(archived)),
         if (rows.isEmpty && !isSearching)
           SliverFillRemaining(hasScrollBody: false, child: _empty(browsing))
         else ...[
@@ -111,8 +114,6 @@ class _ChatListPaneState extends ConsumerState<ChatListPane> {
               itemBuilder: (_, i) => tile(recent[i]),
             ),
           ],
-          if (browsing && archived > 0)
-            SliverToBoxAdapter(child: _archivedRow(archived)),
           if (isSearching) ...[
             const SliverToBoxAdapter(child: SectionHeader('Messages')),
             MessageResultsSliver(

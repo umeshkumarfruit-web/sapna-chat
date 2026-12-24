@@ -1,13 +1,19 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../models/story_model.dart';
-import '../../../providers/app_providers.dart';
-import '../../../services/mock/sample_users.dart';
 import '../../../shared/components/action_sheet.dart';
+import '../../authentication/providers/auth_provider.dart';
+import '../../chats/controllers/chats_controller.dart';
+import '../../messages/controllers/outbox_controller.dart';
 import '../controllers/stories_controller.dart';
+import '../data/story_repository.dart';
 import 'story_canvas.dart';
 import 'story_footer.dart';
 import 'story_header.dart';
@@ -51,7 +57,10 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
   final _replyFocus = FocusNode();
   late int _index = widget.group.firstUnseen;
 
-  bool get _isMine => widget.group.userId == SampleUsers.meId;
+  /// A sheet is open.
+  bool _isPaused = false;
+
+  bool get _isMine => widget.group.user.id == ref.read(userIdProvider);
   StoryModel get _story =>
       widget.group.stories[_index.clamp(0, widget.group.stories.length - 1)];
 
@@ -80,15 +89,36 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
   }
 
   void _play() {
-    _progress.forward(from: 0);
     final story = _story;
+    _progress.value = 0;
+    if (story.isPhoto) {
+      unawaited(_playWhenLoaded(story));
+    } else {
+      _progress.forward();
+    }
     if (story.isSeen) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref
-          .read(storiesProvider.notifier)
-          .markSeen(widget.group.userId, story.id);
+      unawaited(ref.read(storiesProvider.notifier).markSeen(story.id));
     });
+  }
+
+  /// The time starts when there is something to look at.
+  Future<void> _playWhenLoaded(StoryModel story) async {
+    final path = story.path!;
+    try {
+      final link = await ref.read(storyLinkProvider(path).future);
+      if (!mounted) return;
+      await precacheImage(
+        CachedNetworkImageProvider(link, cacheKey: path),
+        context,
+        onError: (_, _) {},
+      );
+    } on AppException {
+      // The canvas shows that the photo is missing. The story goes on.
+    }
+    if (!mounted || _story.id != story.id || _replyFocus.hasFocus) return;
+    if (widget.isActive && !_isPaused) unawaited(_progress.forward());
   }
 
   void _resume() {
@@ -129,14 +159,31 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
   }
 
   Future<void> _paused(Future<void> Function() action) async {
+    _isPaused = true;
     _progress.stop();
     await action();
+    _isPaused = false;
     _resume();
   }
 
-  void _sendReply(String text) {
-    AppFeedback.comingLater(context, 'Replying to stories');
+  /// Runs [action] and says why when it does not work.
+  Future<void> _try(Future<void> Function() action) async {
+    try {
+      await action();
+    } on AppException catch (error) {
+      if (mounted) AppFeedback.show(context, error.message);
+    }
   }
+
+  /// The answer becomes a message in the chat with the owner of the story.
+  Future<void> _sendReply(String text) => _try(() async {
+    final story = _story;
+    final user = widget.group.user;
+    final chat = await ref.read(chatsProvider.notifier).open(user.id);
+    if (!mounted) return;
+    ref.read(outboxProvider.notifier).sendText(chat.id, text, story: story);
+    AppFeedback.show(context, 'Your reply is in the chat with ${user.name}.');
+  });
 
   Future<void> _showMenu() => _paused(() async {
     final choice = await showActionSheet<_StoryMenu>(
@@ -166,11 +213,18 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
     if (!mounted) return;
     switch (choice) {
       case _StoryMenu.delete:
-        final id = _story.id;
+        final story = _story;
         final wasLast = widget.group.stories.length == 1;
-        if (_index > 0) setState(() => _index--);
-        if (wasLast) widget.onClose();
-        ref.read(storiesProvider.notifier).remove(id);
+        await _try(() async {
+          await ref.read(storiesProvider.notifier).remove(story);
+          if (!mounted) return;
+          if (wasLast) {
+            widget.onClose();
+          } else {
+            if (_index > 0) setState(() => _index--);
+            _play();
+          }
+        });
       case _StoryMenu.mute:
         AppFeedback.comingLater(context, 'Muting stories');
       case _StoryMenu.report:
@@ -182,7 +236,7 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
   @override
   Widget build(BuildContext context) {
     final story = _story;
-    final user = ref.watch(usersProvider)[widget.group.userId]!;
+    final user = widget.group.user;
     return KeyboardListener(
       focusNode: _keys,
       autofocus: true,
@@ -228,11 +282,11 @@ class _StoryPlayerState extends ConsumerState<StoryPlayer>
                   userName: user.firstName,
                   replyFocus: _replyFocus,
                   onReply: _sendReply,
-                  onLike: () => ref
-                      .read(storiesProvider.notifier)
-                      .toggleLike(widget.group.userId, story.id),
+                  onLike: () => _try(
+                    () => ref.read(storiesProvider.notifier).toggleLike(story),
+                  ),
                   onViewers: () =>
-                      _paused(() => showViewersSheet(context, story.viewerIds)),
+                      _paused(() => showViewersSheet(context, story.viewers)),
                 ),
               ],
             ),

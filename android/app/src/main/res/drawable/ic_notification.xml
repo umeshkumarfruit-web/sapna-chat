@@ -1,0 +1,11 @@
+<!-- The logo as a white shape: Android draws notification icons in one color. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M256,62C372,62 456,140 456,246C456,352 372,430 256,430C229,430 203,426 180,418L98,452C88,456 79,447 82,437L104,366C74,334 56,292 56,246C56,140 140,62 256,62ZM127,250a25,25 0,1 0,50 0a25,25 0,1 0,-50 0ZM209,250a25,25 0,1 0,50 0a25,25 0,1 0,-50 0ZM342,176Q353.2,234.8 412,246Q353.2,257.2 342,316Q330.8,257.2 272,246Q330.8,234.8 342,176Z" />
+</vector>

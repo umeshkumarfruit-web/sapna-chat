@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(103);
+select plan(113);
 
 insert into auth.users (id, phone) values
   ('aaaaaaaa-0000-4000-8000-000000000001', '915550100001'),
@@ -196,12 +196,40 @@ select pg_temp.act_as(pg_temp.bilal()::text);
 select is(get_conversation(pg_temp.chat('ab')) ->> 'is_archived', 'true', 'a new message leaves the chat archived');
 update user_settings set keep_archived = false where user_id = pg_temp.bilal();
 select register_push_token('token-of-bilal-1234567890', 'android');
+select throws_ok($$ select * from private.push_reply_keys $$, '42501', null, 'reply keys cannot be read');
 select throws_ok($$ select * from push_tokens $$, '42501', null, 'push tokens cannot be read');
 select throws_ok($$ select * from get_push_messages(pg_temp.m(9)) $$, '42501', null, 'and only the server prepares notifications');
 select pg_temp.act_as(pg_temp.asha()::text);
 select send_message(pg_temp.m(13), pg_temp.chat('ab'), 'text', 'Fourth');
 select pg_temp.act_as_owner();
 select results_eq($$ select title, body from get_push_messages(pg_temp.m(13)) $$, $$ values ('Asha Tester', 'Fourth') $$, 'a notification names the sender');
+-- Answering from the notification, on a phone without a session
+create temp table reply (key text);
+grant select on reply to public;
+insert into reply select reply_key from get_push_messages(pg_temp.m(13));
+select is((select count(*) from private.push_reply_keys where key_hash = sha256(convert_to((select key from reply), 'UTF8'))), 1::bigint, 'only a hash of the key is kept');
+select set_config('role', 'anon', true);
+select throws_ok($$ select reply_from_notification('wrong', pg_temp.m(20), 'Hi') $$, 'P0001', 'message_unavailable', 'a wrong key opens nothing');
+select throws_ok($$ select reply_from_notification((select key from reply), pg_temp.m(20), '  ') $$, 'P0001', 'message_invalid', 'an empty answer is refused');
+select lives_ok($$ select reply_from_notification((select key from reply), pg_temp.m(20), 'From the lock screen') $$, 'the key allows an answer');
+select lives_ok($$ select reply_from_notification((select key from reply), pg_temp.m(20), 'From the lock screen') $$, 'and sending it again');
+select pg_temp.act_as_owner();
+select results_eq($$ select sender_id, content from messages where id = pg_temp.m(20) $$, $$ values (pg_temp.bilal(), 'From the lock screen') $$, 'the answer comes from him, once');
+select is_empty($$ select 1 from get_push_messages(pg_temp.m(13)) $$, 'answering reads the message');
+update private.push_reply_keys set expires_at = now() - interval '1 second';
+select set_config('role', 'anon', true);
+select throws_ok($$ select reply_from_notification((select key from reply), pg_temp.m(21), 'Late') $$, 'P0001', 'message_unavailable', 'an old key stops working');
+select pg_temp.act_as_owner();
+update conversation_members set last_read_seq = 0 where conversation_id = pg_temp.chat('ab') and user_id = pg_temp.bilal();
+truncate reply;
+insert into reply select reply_key from get_push_messages(pg_temp.m(13));
+select pg_temp.act_as(pg_temp.bilal()::text);
+select remove_push_token('token-of-bilal-1234567890');
+select set_config('request.jwt.claims', '', true), set_config('role', 'anon', true);
+select throws_ok($$ select reply_from_notification((select key from reply), pg_temp.m(21), 'Gone') $$, 'P0001', 'message_unavailable', 'signing out ends the keys of that phone');
+select pg_temp.act_as(pg_temp.bilal()::text);
+select register_push_token('token-of-bilal-1234567890', 'android');
+select pg_temp.act_as_owner();
 update user_settings set notification_preview = false where user_id = pg_temp.bilal();
 select results_eq($$ select body from get_push_messages(pg_temp.m(13)) $$, $$ values ('New message') $$, 'and hides the words on request');
 update conversation_members set is_muted = true where conversation_id = pg_temp.chat('ab') and user_id = pg_temp.bilal();
@@ -229,11 +257,11 @@ select send_message(pg_temp.m(14), pg_temp.chat('ab'), 'text', 'Question');
 select pg_temp.act_as(pg_temp.bilal()::text);
 select send_message(pg_temp.m(15), pg_temp.chat('ab'), 'text', 'Quick answer');
 select pg_temp.act_as(pg_temp.asha()::text);
-select cmp_ok((get_conversation(pg_temp.chat('ab')) ->> 'peer_read_seq')::int, '<', 7, 'writing alone does not claim to have read');
+select cmp_ok((get_conversation(pg_temp.chat('ab')) ->> 'peer_read_seq')::int, '<', 8, 'writing alone does not claim to have read');
 select pg_temp.act_as(pg_temp.bilal()::text);
-select mark_read(pg_temp.chat('ab'), 7);
+select mark_read(pg_temp.chat('ab'), 8);
 select pg_temp.act_as(pg_temp.asha()::text);
-select is((get_conversation(pg_temp.chat('ab')) ->> 'peer_read_seq')::int, 7, 'and the read signal still counts afterwards');
+select is((get_conversation(pg_temp.chat('ab')) ->> 'peer_read_seq')::int, 8, 'and the read signal still counts afterwards');
 
 -- Limits
 select pg_temp.act_as_owner();

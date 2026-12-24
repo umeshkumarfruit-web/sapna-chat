@@ -10,7 +10,4 @@ abstract final class AppAssets {
   static const String onboardingCalls = 'assets/images/onboarding/calls.svg';
 
   static const String emptyState = 'assets/animations/empty_state.json';
-
-  static String avatar(String name) => 'assets/images/avatars/$name.svg';
-  static String scene(String name) => 'assets/images/scenes/$name.svg';
 }

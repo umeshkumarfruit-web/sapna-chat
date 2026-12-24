@@ -1,6 +1,6 @@
 # Database schema
 
-Twenty-three SQL files in `supabase/migrations` build everything, in order.
+Twenty-five SQL files in `supabase/migrations` build everything, in order.
 
 | File | Creates |
 |---|---|
@@ -27,8 +27,10 @@ Twenty-three SQL files in `supabase/migrations` build everything, in order.
 | `021_create_message_realtime` | Inbox and typing channels |
 | `022_create_push_tokens` | Device addresses for notifications |
 | `023_create_calls` | Calls, their functions and channels |
+| `024_send_push_notifications` | Sends notifications, and answers from them |
+| `025_create_stories` | Stories, who watched and liked them, answers, the private `stories` bucket |
 
-Never edit a file that has already run on a project. Add `024_...sql` instead.
+Never edit a file that has already run on a project. Add `026_...sql` instead.
 
 ## Tables
 
@@ -71,6 +73,8 @@ The app has no direct access to the chat tables below, not even for reading.
 
 **message_receipts**: `delivered_at`, and `read_at` only if the reader shares read receipts. **message_deletions**: who deleted what, `for_me` or `for_everyone`. **message_reactions**: one emoji per person and message. **message_media**: path, type, size, name, dimensions, length, waveform. **push_tokens**: `token`, `platform`.
 
+**stories**: words or a photo, a background, when it ends (24 hours). **story_views**: who watched, and when they liked it. A message that answers a story has `is_story_reply` and `story_id`.
+
 **calls**: `caller_id`, `callee_id`, `call_type`, `status` (ringing, active, ended, missed, declined, busy), when it was created, answered and ended, the last sign of life of each side, and who cleared it from their history.
 
 ## Functions the app calls
@@ -110,6 +114,10 @@ The app has no direct access to the chat tables below, not even for reading.
 | `get_call(call_id)`, `get_ringing_call()`, `get_calls(before_time, page_size)` | One call, what rings now, the history |
 | `clear_calls()` | For the caller only |
 | `register_push_token(token, platform)`, `remove_push_token(token)` | This device |
+| `get_stories()`, `get_story(story_id)` | Current stories of me and my friends, or one of them |
+| `post_story(...)`, `delete_story(story_id)` | My stories |
+| `view_story(story_id)`, `like_story(story_id, liked)`, `reply_to_story(...)` | Stories of friends |
+| `reply_from_notification(reply_key, message_id, content)` | Answers with the key of a notification. The only one that works without a session |
 | `block_user(target)`, `unblock_user(target)` | Blocking also ends the friendship and cancels the open request |
 
 ## Triggers
@@ -120,7 +128,7 @@ The app has no direct access to the chat tables below, not even for reading.
 - Username changes are written to the history.
 - Changes to requests, friendships and blocks send an empty message to the people concerned. For a block, only to the blocker.
 
-For servers only: `list_abandoned_chat_media()` and `get_push_messages(message_id)`.
+For servers only: `list_abandoned_chat_media()`, `list_old_story_media()` `is_push_secret(secret)` and `get_push_messages(message_id)`.
 
 ## Usernames under pressure
 

@@ -5,9 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Everything that can go wrong, with the sentence a person sees.
+import '../../config/app_config.dart';
+
 enum AppErrorType {
   network('You seem to be offline. Check your connection and try again.'),
-  unavailable('Sapna Chat cannot be reached right now. Try again shortly.'),
+  unavailable(
+    '${AppConfig.appName} cannot be reached right now. Try again shortly.',
+  ),
   rateLimited('Too many attempts. Wait a minute, then try again.'),
   invalidPhone('That mobile number is not valid. Check it and try again.'),
   accountNotFound('No account uses this number yet. Create one first.'),
@@ -48,8 +52,11 @@ enum AppErrorType {
   alreadyCalling('You are already in a call.'),
   callLimit('You made many calls. Wait a few minutes, then try again.'),
   microphoneUnavailable(
-    'Allow Sapna Chat to use your microphone, then call again.',
+    'Allow ${AppConfig.appName} to use your microphone, then call again.',
   ),
+  storyUnavailable('This story has ended.'),
+  storyInvalid('This story cannot be shared. Shorten it and try again.'),
+  storyLimit('You shared many stories today. Try again tomorrow.'),
   fileInvalid('This type of file cannot be sent.'),
   fileTooLarge('Files can be up to 25 MB. Choose a smaller one.'),
   database('Your changes could not be saved. Try again.'),
@@ -157,6 +164,9 @@ class AppException implements Exception {
       'call_unavailable' => AppErrorType.callUnavailable,
       'already_calling' => AppErrorType.alreadyCalling,
       'call_limit' => AppErrorType.callLimit,
+      'story_unavailable' => AppErrorType.storyUnavailable,
+      'story_invalid' => AppErrorType.storyInvalid,
+      'story_limit' => AppErrorType.storyLimit,
       'media_invalid' => AppErrorType.fileInvalid,
       'profile_missing' || 'not_authenticated' => AppErrorType.sessionExpired,
       _ => null,

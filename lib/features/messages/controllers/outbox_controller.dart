@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/app_exceptions.dart';
 import '../../../models/message_model.dart';
+import '../../../models/story_model.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../chats/controllers/chats_controller.dart';
 import '../../media_sharing/data/chat_media_repository.dart';
@@ -52,8 +53,19 @@ class OutboxController extends Notifier<Map<String, List<MessageModel>>> {
     return const {};
   }
 
-  void sendText(String chatId, String text, {MessageModel? replyTo}) =>
-      _add(chatId, MessageType.text, text: text, replyTo: replyTo);
+  /// With [story], the message answers that story.
+  void sendText(
+    String chatId,
+    String text, {
+    MessageModel? replyTo,
+    StoryModel? story,
+  }) => _add(
+    chatId,
+    MessageType.text,
+    text: text,
+    replyTo: replyTo,
+    story: story,
+  );
 
   void sendMedia(
     String chatId,
@@ -69,6 +81,7 @@ class OutboxController extends Notifier<Map<String, List<MessageModel>>> {
     String text = '',
     MessageMedia? media,
     MessageModel? replyTo,
+    StoryModel? story,
   }) {
     final me = ref.read(userIdProvider);
     if (me == null) return;
@@ -81,6 +94,7 @@ class OutboxController extends Notifier<Map<String, List<MessageModel>>> {
       type: type,
       text: text.trim(),
       reply: replyTo == null ? null : ReplyPreview.of(replyTo),
+      storyReply: story == null ? null : StoryQuote(story),
       media: media == null
           ? null
           : MessageMedia(

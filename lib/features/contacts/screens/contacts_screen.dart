@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../config/app_config.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../models/contact_model.dart';
 import '../../../shared/widgets/async_view.dart';
@@ -101,7 +102,7 @@ class _MyContactsState extends ConsumerState<_MyContacts>
         message: 'Find people you know and send them a friend request.',
         action: OutlinedButton(
           onPressed: () => context.push(AppRoutes.findPeople),
-          child: const Text('Search Sapna Chat'),
+          child: const Text('Search ${AppConfig.appName}'),
         ),
       );
     }

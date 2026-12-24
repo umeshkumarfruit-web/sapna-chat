@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'story_model.dart';
+
 enum MessageType {
   text('text'),
   image('image'),
@@ -151,6 +153,7 @@ class MessageModel {
     this.version = 0,
     this.media,
     this.reply,
+    this.storyReply,
     this.reactions = const {},
     this.isEdited = false,
     this.isDeleted = false,
@@ -174,6 +177,13 @@ class MessageModel {
     },
     reply: switch (json['reply']) {
       final Map<String, dynamic> reply => ReplyPreview.fromJson(reply),
+      _ => null,
+    },
+    storyReply: switch (json['story']) {
+      {'id': _} && final Map<String, dynamic> story => StoryQuote(
+        StoryModel.fromJson(story),
+      ),
+      Map<String, dynamic>() => const StoryQuote(null),
       _ => null,
     },
     reactions: {
@@ -202,6 +212,9 @@ class MessageModel {
   final int version;
   final MessageMedia? media;
   final ReplyPreview? reply;
+
+  /// Set when the message answers a story.
+  final StoryQuote? storyReply;
 
   /// User id to the emoji they reacted with.
   final Map<String, String> reactions;
@@ -252,6 +265,7 @@ class MessageModel {
     version: version,
     media: media,
     reply: reply,
+    storyReply: storyReply,
     reactions: reactions ?? this.reactions,
     isEdited: isEdited ?? this.isEdited,
     isDeleted: isDeleted ?? this.isDeleted,

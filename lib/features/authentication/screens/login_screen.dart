@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../config/app_config.dart';
 import '../../../core/constants/app_dimens.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/router/app_routes.dart';
@@ -48,7 +49,10 @@ class LoginScreen extends ConsumerWidget {
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('New to Sapna Chat?', style: context.text.bodyMedium),
+              Text(
+                'New to ${AppConfig.appName}?',
+                style: context.text.bodyMedium,
+              ),
               TextButton(
                 onPressed: () => context.push(AppRoutes.signup),
                 child: const Text('Create account'),

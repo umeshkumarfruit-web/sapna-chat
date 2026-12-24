@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../config/app_config.dart';
 import '../../core/helpers/app_feedback.dart';
 import '../../providers/app_providers.dart';
 import '../../services/media_service.dart';
@@ -71,7 +72,7 @@ Future<Uint8List?> pickPhoto(
     case MediaFailure.blocked:
       AppFeedback.show(
         context,
-        'Camera access is turned off for Sapna Chat.',
+        'Camera access is turned off for ${AppConfig.appName}.',
         action: SnackBarAction(
           label: 'Settings',
           onPressed: media.openSettings,

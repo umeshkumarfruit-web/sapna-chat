@@ -8,7 +8,6 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/story_model.dart';
 import '../../../providers/app_providers.dart';
-import '../../../services/mock/sample_users.dart';
 import '../../../shared/widgets/app_avatar.dart';
 import '../../../shared/widgets/story_ring.dart';
 import 'story_row.dart';
@@ -22,6 +21,10 @@ class MyStoryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(currentUserProvider);
     final hasStory = stories.isNotEmpty;
+    final viewers = {
+      for (final s in stories)
+        for (final v in s.viewers) v.user.id,
+    }.length;
     return StoryRow(
       avatar: SizedBox.square(
         dimension: 64,
@@ -60,6 +63,7 @@ class MyStoryTile extends ConsumerWidget {
       subtitle: hasStory
           ? '${stories.length} ${stories.length == 1 ? 'story' : 'stories'} · '
                 '${DateLabels.ago(stories.last.postedAt)}'
+                '${viewers == 0 ? '' : ' · seen by $viewers'}'
           : 'Tap to share a photo or a thought',
       trailing: IconButton.filledTonal(
         tooltip: 'Add story',
@@ -67,7 +71,7 @@ class MyStoryTile extends ConsumerWidget {
         onPressed: () => context.push(AppRoutes.storyCreate),
       ),
       onTap: () => context.push(
-        hasStory ? AppRoutes.story(SampleUsers.meId) : AppRoutes.storyCreate,
+        hasStory ? AppRoutes.story(me.id) : AppRoutes.storyCreate,
       ),
     );
   }

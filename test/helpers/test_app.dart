@@ -20,9 +20,11 @@ import 'package:sapna_chat/features/contacts/data/contact_repository.dart';
 import 'package:sapna_chat/features/friend_requests/data/friend_request_repository.dart';
 import 'package:sapna_chat/features/media_sharing/data/chat_media_repository.dart';
 import 'package:sapna_chat/features/messages/data/message_repository.dart';
+import 'package:sapna_chat/features/notifications/push_service.dart';
 import 'package:sapna_chat/features/presence/data/presence_repository.dart';
 import 'package:sapna_chat/features/profile/data/profile_repository.dart';
 import 'package:sapna_chat/features/settings/data/settings_repository.dart';
+import 'package:sapna_chat/features/stories/data/story_repository.dart';
 import 'package:sapna_chat/features/user_search/data/user_search_repository.dart';
 import 'package:sapna_chat/providers/app_providers.dart';
 import 'package:sapna_chat/services/media_service.dart';
@@ -31,6 +33,8 @@ import 'package:sapna_chat/services/supabase_service.dart';
 import 'fake_calls.dart';
 import 'fake_chats.dart';
 import 'fake_people.dart';
+import 'fake_push.dart';
+import 'fake_stories.dart';
 import 'fakes.dart';
 
 /// The screen sizes the app is checked on.
@@ -87,6 +91,9 @@ class TestBackend {
   final FakeRinger ringer = FakeRinger();
   final FakeSettings settings = FakeSettings();
   final FakePresence presence = FakePresence();
+  late final FakeStories stories = FakeStories.sample(people);
+  final FakePush push = FakePush();
+  final FakePushTokens pushTokens = FakePushTokens();
   final FakeMedia media = FakeMedia(tinyPng);
   final ConfigurationProblem? problem;
   final bool phoneLogin;
@@ -109,6 +116,9 @@ class TestBackend {
       chatMediaRepositoryProvider.overrideWithValue(chats.media),
       callRepositoryProvider.overrideWithValue(calls.of('u1')),
       callPeerProvider.overrideWithValue(calls.devices('u1')),
+      storyRepositoryProvider.overrideWithValue(stories),
+      pushServiceProvider.overrideWithValue(push),
+      pushTokenRepositoryProvider.overrideWithValue(pushTokens),
       callRingerProvider.overrideWithValue(ringer),
       canSwitchSpeakerProvider.overrideWithValue(true),
     ],

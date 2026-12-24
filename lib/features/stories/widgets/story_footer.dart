@@ -50,7 +50,8 @@ class _StoryFooterState extends State<StoryFooter> {
   @override
   Widget build(BuildContext context) {
     final story = widget.story;
-    final views = story.viewerIds.length;
+    final views = story.viewers.length;
+    final likes = story.viewers.where((v) => v.hasLiked).length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 10, 14),
       child: Column(
@@ -70,7 +71,12 @@ class _StoryFooterState extends State<StoryFooter> {
               style: TextButton.styleFrom(foregroundColor: Colors.white),
               onPressed: widget.onViewers,
               icon: const Icon(Icons.visibility_outlined),
-              label: Text(views == 1 ? '1 view' : '$views views'),
+              label: Text(
+                [
+                  views == 1 ? '1 view' : '$views views',
+                  if (likes > 0) likes == 1 ? '1 like' : '$likes likes',
+                ].join(' · '),
+              ),
             )
           else
             Row(

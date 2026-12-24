@@ -107,6 +107,7 @@ class FakeChats {
       version: ++chat.version,
       media: from?.media,
       reply: from?.reply,
+      storyReply: from?.storyReply,
       isForwarded: from?.isForwarded ?? false,
     );
     chat.messages.add(message);

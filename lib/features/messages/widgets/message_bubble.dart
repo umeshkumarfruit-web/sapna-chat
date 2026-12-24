@@ -8,6 +8,7 @@ import '../../../core/helpers/date_labels.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/message_model.dart';
 import '../../message_reactions/widgets/reaction_row.dart';
+import '../../stories/widgets/story_quote_box.dart';
 import 'message_content.dart';
 import 'message_status_icon.dart';
 import 'reply_quote.dart';
@@ -25,6 +26,8 @@ class MessageBubble extends StatelessWidget {
     this.reply,
     this.replyName,
     this.onReplyTap,
+    this.storyTitle = 'Story',
+    this.onStoryTap,
     super.key,
   });
 
@@ -43,6 +46,10 @@ class MessageBubble extends StatelessWidget {
   final ReplyPreview? reply;
   final String? replyName;
   final VoidCallback? onReplyTap;
+
+  /// Whose story the message answers.
+  final String storyTitle;
+  final VoidCallback? onStoryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +101,13 @@ class MessageBubble extends StatelessWidget {
                     reply: reply!,
                     onTap: onReplyTap,
                     margin: const EdgeInsets.only(bottom: 7),
+                  ),
+                if (message.storyReply case final quote?
+                    when !message.isDeleted)
+                  StoryQuoteBox(
+                    title: storyTitle,
+                    quote: quote,
+                    onTap: onStoryTap,
                   ),
                 MessageContent(message: message, isMine: isMine),
                 Align(

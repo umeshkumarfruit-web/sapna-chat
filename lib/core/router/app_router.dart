@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../config/app_config.dart';
 import '../../features/authentication/screens/login_screen.dart';
 import '../../features/authentication/screens/otp_screen.dart';
 import '../../features/authentication/screens/profile_setup_screen.dart';
@@ -155,6 +156,7 @@ List<RouteBase> buildRoutes() {
         StoryViewerScreen(
           key: ValueKey(state.uri),
           userId: state.pathParameters['userId']!,
+          storyId: state.uri.queryParameters['story'],
         ),
       ),
     ),
@@ -195,7 +197,7 @@ class _NotFoundScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: EmptyState(
       title: 'Page not found',
-      message: 'This link does not lead anywhere in Sapna Chat.',
+      message: 'This link does not lead anywhere in ${AppConfig.appName}.',
       action: FilledButton(
         onPressed: () => context.go(AppRoutes.chats),
         child: const Text('Go to chats'),

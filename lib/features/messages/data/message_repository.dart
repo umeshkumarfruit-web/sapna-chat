@@ -120,6 +120,14 @@ class SupabaseMessageRepository implements MessageRepository {
 
   @override
   Future<MessageModel> send(MessageModel message) {
+    if (message.storyReply?.story case final story?) {
+      return _one('reply_to_story', {
+        'message_id': message.id,
+        'conversation': message.conversationId,
+        'story_id': story.id,
+        'content': message.text,
+      });
+    }
     final media = message.media;
     return _one('send_message', {
       'message_id': message.id,

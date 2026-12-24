@@ -3,21 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_dimens.dart';
 import '../../../core/extensions/context_extensions.dart';
-import '../../../core/helpers/date_labels.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../models/call_model.dart';
 import '../../../models/contact_model.dart';
 import '../../../models/user_model.dart';
-import '../../../providers/app_providers.dart';
-import '../../../services/mock/sample_users.dart';
 import '../../../shared/components/settings_group.dart';
-import '../../../shared/widgets/app_avatar.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/async_view.dart';
 import '../../../shared/widgets/centered_page.dart';
 import '../../../shared/widgets/pressable.dart';
-import '../../../shared/widgets/preview_note.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../calls/widgets/start_call.dart';
@@ -36,32 +31,26 @@ class UserProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (userId == ref.watch(userIdProvider)) return const ProfileScreen();
-    // People from the sample stories open here too.
-    final sample = userId == SampleUsers.meId
-        ? null
-        : ref.watch(usersProvider)[userId];
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(fallback: AppRoutes.contacts),
       ),
       body: CenteredPage(
-        child: sample != null
-            ? _SampleBody(user: sample)
-            : AsyncView(
-                value: ref.watch(userProfileProvider(userId)),
-                errorMessage: 'This profile could not be loaded.',
-                onRetry: () => ref.invalidate(userProfileProvider(userId)),
-                builder: (contact) => contact == null
-                    ? const EmptyState(
-                        title: 'Person not found',
-                        message: 'This profile is not available.',
-                      )
-                    : _Body(
-                        contact: contact.updatedFrom(
-                          ref.watch(connectionsByIdProvider),
-                        ),
-                      ),
-              ),
+        child: AsyncView(
+          value: ref.watch(userProfileProvider(userId)),
+          errorMessage: 'This profile could not be loaded.',
+          onRetry: () => ref.invalidate(userProfileProvider(userId)),
+          builder: (contact) => contact == null
+              ? const EmptyState(
+                  title: 'Person not found',
+                  message: 'This profile is not available.',
+                )
+              : _Body(
+                  contact: contact.updatedFrom(
+                    ref.watch(connectionsByIdProvider),
+                  ),
+                ),
+        ),
       ),
     );
   }
@@ -266,44 +255,6 @@ class _StatusLabel extends StatelessWidget {
         ),
       ],
     ),
-  );
-}
-
-/// Someone from the sample stories.
-class _SampleBody extends StatelessWidget {
-  const _SampleBody({required this.user});
-
-  final UserModel user;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-    children: [
-      _Header(
-        user: user,
-        avatar: AppAvatar.user(user, size: 128),
-        status: Text(
-          user.isOnline ? 'Online' : DateLabels.lastSeen(user.lastSeen),
-          style: context.text.labelMedium?.copyWith(
-            color: user.isOnline
-                ? context.palette.accentText
-                : context.palette.textSecondary,
-          ),
-        ),
-      ),
-      const SizedBox(height: AppSpace.xl),
-      SettingsGroup(
-        title: 'About',
-        children: [
-          SettingsTile(icon: Icons.format_quote_rounded, title: user.about),
-        ],
-      ),
-      const SizedBox(height: 16),
-      const PreviewNote(
-        'An invented person from the sample stories. Your real friends are '
-        'under Contacts.',
-      ),
-    ],
   );
 }
 

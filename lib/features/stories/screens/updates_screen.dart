@@ -5,12 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/helpers/date_labels.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../models/story_model.dart';
-import '../../../providers/app_providers.dart';
-import '../../../services/mock/sample_users.dart';
 import '../../../shared/widgets/app_avatar.dart';
 import '../../../shared/widgets/async_view.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../../shared/widgets/state_views.dart';
 import '../../../shared/widgets/story_ring.dart';
+import '../../authentication/providers/auth_provider.dart';
 import '../../home/widgets/home_app_bar.dart';
 import '../controllers/stories_controller.dart';
 import '../widgets/my_story_tile.dart';
@@ -44,11 +44,11 @@ class _Stories extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final users = ref.watch(usersProvider);
-    final mine = groups.where((g) => g.userId == SampleUsers.meId).firstOrNull;
+    final me = ref.watch(userIdProvider);
+    final mine = groups.where((g) => g.user.id == me).firstOrNull;
     final others = [
       for (final g in groups)
-        if (g.userId != SampleUsers.meId && g.stories.isNotEmpty) g,
+        if (g.user.id != me && g.stories.isNotEmpty) g,
     ];
     final recent = others.where((g) => !g.isViewed).toList();
     final viewed = others.where((g) => g.isViewed).toList();
@@ -72,8 +72,7 @@ class _Stories extends ConsumerWidget {
                 childAspectRatio: 0.72,
               ),
               itemCount: recent.length,
-              itemBuilder: (_, i) =>
-                  StoryCard(group: recent[i], user: users[recent[i].userId]!),
+              itemBuilder: (_, i) => StoryCard(group: recent[i]),
             ),
           ),
         ],
@@ -85,7 +84,7 @@ class _Stories extends ConsumerWidget {
             itemCount: viewed.length,
             itemBuilder: (_, i) {
               final group = viewed[i];
-              final user = users[group.userId]!;
+              final user = group.user;
               return StoryRow(
                 avatar: StoryRing(
                   size: 56,
@@ -100,6 +99,14 @@ class _Stories extends ConsumerWidget {
             },
           ),
         ],
+        if (others.isEmpty)
+          const SliverToBoxAdapter(
+            child: EmptyState(
+              size: 140,
+              title: 'No stories from friends',
+              message: 'Their stories appear here for 24 hours.',
+            ),
+          ),
         const SliverToBoxAdapter(child: SizedBox(height: 100)),
       ],
     );

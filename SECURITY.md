@@ -30,7 +30,7 @@ Search can find a person by number only if they turned on **Find me by mobile nu
 
 ## SECURITY DEFINER functions
 
-They run with the owner's rights, so they are kept small: each takes the caller from `auth.uid()`, uses an empty `search_path`, and can be run only by signed-in people. Supabase's advisor lists them as warnings. That is expected.
+They run with the owner's rights, so they are kept small: each takes the caller from `auth.uid()`, uses an empty `search_path`, and can be run only by signed-in people. The one exception is `reply_from_notification`, below. Supabase's advisor lists them as warnings. That is expected.
 
 ## Live presence
 
@@ -53,6 +53,20 @@ Each person has one private Realtime channel, `presence:<user id>`. Only they ca
 - Files are private. The server builds the path itself and takes type and size from storage, not from the app. A file opens through a link that works for 15 minutes, and a sent file cannot be replaced.
 - Realtime messages contain only the id of a conversation.
 - **There is no end-to-end encryption.** Whoever runs the Supabase project can read messages.
+
+## Stories
+
+- Only friends without a block see a story, for 24 hours. The tables have no grants and no policies for the app, like the chat tables.
+- The owner sees who watched and who liked it. Viewers do not see each other. Watching a story always shows, also with read receipts off.
+- The owner can still open an ended story from an answer in a chat, until they delete it. Everyone else sees "This story has ended".
+- Photos are private and open through a link that works for 15 minutes.
+
+## Notifications
+
+- A phone answers from its lock screen without a session. Each notification carries a random key that allows one thing: writing in that conversation as the person it was sent to. It ends after 7 days, or when that phone signs out. The database keeps only its hash.
+- The key and the preview pass through Google's servers. Turning **Show message preview** off keeps the words out.
+- The phone decides what a locked screen allows. Many ask for the PIN before a reply, some do not. Android can also hide the notifications there.
+- `send-push` accepts only calls with a password that the database made up and keeps in its vault. The Firebase service account stays in the function's secrets.
 
 ## Calls
 
@@ -82,7 +96,7 @@ The app shows its own short messages. Server text, SQL and stack traces are neve
 
 ## Before launch
 
-- [ ] A daily job deletes the files from `list_abandoned_chat_media()`
+- [ ] A daily job deletes the files from `list_abandoned_chat_media()` and `list_old_story_media()`
 - [ ] Two separate projects, production without test numbers
 - [ ] Rate limits, country limits and a spending alert for SMS
 - [ ] "Allow public access" off in Realtime settings

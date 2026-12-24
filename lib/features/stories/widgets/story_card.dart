@@ -14,10 +14,11 @@ import 'story_canvas.dart';
 
 /// Thumbnail of a friend's next unseen story.
 class StoryCard extends StatelessWidget {
-  const StoryCard({required this.group, required this.user, super.key});
+  const StoryCard({required this.group, super.key});
 
   final StoryGroup group;
-  final UserModel user;
+
+  UserModel get user => group.user;
 
   @override
   Widget build(BuildContext context) => Semantics(

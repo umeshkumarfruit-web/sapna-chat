@@ -23,7 +23,7 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'Why does nobody answer?',
-      'You can only call friends, and it rings only while they have Sapna Chat '
+      'You can only call friends, and it rings only while they have ${AppConfig.appName} '
           'open. If a call does not connect, try another network, such as '
           'Wi-Fi.',
     ),

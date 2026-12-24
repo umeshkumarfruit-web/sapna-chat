@@ -55,5 +55,8 @@ abstract final class AppRoutes {
   static String chat(String id, {int? message}) =>
       message == null ? '$chats/$id' : '$chats/$id?message=$message';
   static String user(String id) => '/user/$id';
-  static String story(String userId) => '/stories/$userId';
+
+  /// With [story], only that one.
+  static String story(String userId, {String? story}) =>
+      story == null ? '/stories/$userId' : '/stories/$userId?story=$story';
 }

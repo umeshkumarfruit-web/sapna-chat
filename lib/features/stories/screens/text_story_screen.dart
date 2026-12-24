@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_dimens.dart';
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
@@ -20,16 +22,31 @@ class _TextStoryScreenState extends ConsumerState<TextStoryScreen> {
   final _text = TextEditingController();
   int _gradient = 0;
 
+  /// The same for every try.
+  final String _id = const Uuid().v4();
+  bool _isSharing = false;
+
   @override
   void dispose() {
     _text.dispose();
     super.dispose();
   }
 
-  void _share() {
-    ref.read(storiesProvider.notifier).addText(_text.text.trim(), _gradient);
+  Future<void> _share() async {
+    setState(() => _isSharing = true);
+    try {
+      await ref
+          .read(storiesProvider.notifier)
+          .share(_id, text: _text.text.trim(), gradient: _gradient);
+    } on AppException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSharing = false);
+      AppFeedback.show(context, error.message);
+      return;
+    }
+    if (!mounted) return;
     context.go(AppRoutes.updates);
-    AppFeedback.show(context, 'Added to your story on this device.');
+    AppFeedback.show(context, 'Shared with your friends for 24 hours.');
   }
 
   @override
@@ -69,9 +86,11 @@ class _TextStoryScreenState extends ConsumerState<TextStoryScreen> {
                         disabledBackgroundColor: Colors.white38,
                         disabledForegroundColor: Colors.white,
                       ),
-                      onPressed: value.text.trim().isEmpty ? null : _share,
+                      onPressed: _isSharing || value.text.trim().isEmpty
+                          ? null
+                          : _share,
                       icon: const Icon(Icons.send_rounded, size: 19),
-                      label: const Text('Share'),
+                      label: Text(_isSharing ? 'Sharing…' : 'Share'),
                     ),
                   ),
                 ],

@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
+import '../../../core/errors/app_exceptions.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
@@ -23,18 +25,31 @@ class PhotoStoryScreen extends ConsumerStatefulWidget {
 class _PhotoStoryScreenState extends ConsumerState<PhotoStoryScreen> {
   final _caption = TextEditingController();
 
+  /// The same for every try.
+  final String _id = const Uuid().v4();
+  bool _isSharing = false;
+
   @override
   void dispose() {
     _caption.dispose();
     super.dispose();
   }
 
-  void _share() {
-    ref
-        .read(storiesProvider.notifier)
-        .addPhoto(widget.bytes, _caption.text.trim());
+  Future<void> _share() async {
+    setState(() => _isSharing = true);
+    try {
+      await ref
+          .read(storiesProvider.notifier)
+          .share(_id, text: _caption.text.trim(), photo: widget.bytes);
+    } on AppException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSharing = false);
+      AppFeedback.show(context, error.message);
+      return;
+    }
+    if (!mounted) return;
     context.go(AppRoutes.updates);
-    AppFeedback.show(context, 'Added to your story on this device.');
+    AppFeedback.show(context, 'Shared with your friends for 24 hours.');
   }
 
   @override
@@ -83,7 +98,10 @@ class _PhotoStoryScreenState extends ConsumerState<PhotoStoryScreen> {
                       ),
                     ),
                   ),
-                  FilledButton(onPressed: _share, child: const Text('Share')),
+                  FilledButton(
+                    onPressed: _isSharing ? null : _share,
+                    child: Text(_isSharing ? 'Sharing…' : 'Share'),
+                  ),
                 ],
               ),
             ),

@@ -76,8 +76,7 @@ class StoryCreateScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           const PreviewNote(
-            'Preview: your story shows on this device only and disappears when '
-            'you restart the app.',
+            'Only your friends see your story. It disappears after 24 hours.',
           ),
         ],
       ),

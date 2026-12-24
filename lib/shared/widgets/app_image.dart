@@ -13,6 +13,7 @@ class AppImage extends StatelessWidget {
     this.bytes,
     this.fit = BoxFit.cover,
     this.label,
+    this.cacheKey,
     super.key,
   });
 
@@ -20,6 +21,9 @@ class AppImage extends StatelessWidget {
   final Uint8List? bytes;
   final BoxFit fit;
   final String? label;
+
+  /// Names the picture when its link changes from time to time.
+  final String? cacheKey;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +42,7 @@ class AppImage extends StatelessWidget {
     if (path.startsWith('http')) {
       return CachedNetworkImage(
         imageUrl: path,
+        cacheKey: cacheKey,
         fit: fit,
         placeholder: (_, _) => ColoredBox(color: context.palette.shimmerBase),
         errorWidget: (_, _, _) => const _Fallback(),

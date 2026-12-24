@@ -2,8 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapna_chat/core/helpers/date_labels.dart';
 import 'package:sapna_chat/core/utils/validators.dart';
 import 'package:sapna_chat/features/authentication/data/countries.dart';
-import 'package:sapna_chat/services/mock/sample_stories.dart';
-import 'package:sapna_chat/services/mock/sample_users.dart';
 
 void main() {
   group('Validators', () {
@@ -57,26 +55,12 @@ void main() {
     });
   });
 
-  group('Sample data', () {
-    final ids = {
-      SampleUsers.meId,
-      for (final user in SampleUsers.others()) user.id,
-    };
-
-    test('refers only to known people', () {
-      expect(
-        ids,
-        containsAll({for (final g in SampleStories.build()) g.userId}),
-      );
-    });
-
-    test('countries have a two-letter code and a flag', () {
-      for (final country in countries) {
-        expect(country.iso, hasLength(2));
-        expect(country.flag.runes, hasLength(2));
-        expect(country.min, lessThanOrEqualTo(country.max));
-      }
-      expect({for (final c in countries) c.iso}, hasLength(countries.length));
-    });
+  test('countries have a two-letter code and a flag', () {
+    for (final country in countries) {
+      expect(country.iso, hasLength(2));
+      expect(country.flag.runes, hasLength(2));
+      expect(country.min, lessThanOrEqualTo(country.max));
+    }
+    expect({for (final c in countries) c.iso}, hasLength(countries.length));
   });
 }

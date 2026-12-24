@@ -7,6 +7,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/calls/widgets/call_host.dart';
 import 'features/contacts/controllers/contacts_controller.dart';
+import 'features/notifications/push_controller.dart';
 import 'features/presence/providers/presence_provider.dart';
 import 'providers/app_providers.dart';
 
@@ -19,6 +20,7 @@ class SapnaChatApp extends ConsumerWidget {
     ref.listen(presenceProvider, (_, _) {});
     // So do contacts and blocks: requests must arrive whatever page is open.
     ref.listen(connectionsByIdProvider, (_, _) {});
+    ref.listen(pushProvider, (_, _) {});
     return MaterialApp.router(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,

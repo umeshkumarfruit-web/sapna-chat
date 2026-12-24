@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/app_exceptions.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/helpers/date_labels.dart';
+import '../../../core/router/app_routes.dart';
 import '../../../models/chat_model.dart';
 import '../../../models/message_model.dart';
 import '../../../shared/widgets/fade_slide_in.dart';
@@ -323,6 +325,13 @@ class MessageListState extends ConsumerState<MessageList> {
       onReplyTap: isSelecting || reply == null || !reply.isAvailable
           ? null
           : () => _jumpToReply(message.reply!),
+      storyTitle: isMine ? "${widget.chat.title}'s story" : 'Your story',
+      onStoryTap: switch (message.storyReply?.story) {
+        final story? when !isSelecting => () => unawaited(
+          context.push(AppRoutes.story(story.userId, story: story.id)),
+        ),
+        _ => null,
+      },
       onTap: isSelecting
           ? () => widget.onSelect(message)
           : message.hasFailed
