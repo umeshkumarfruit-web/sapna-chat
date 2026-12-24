@@ -62,7 +62,7 @@ class VideoCallView extends ConsumerWidget {
           Positioned(
             top: 0,
             left: 56,
-            right: 132,
+            right: call.isVideo ? 132 : 56,
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.only(top: 14),
@@ -70,7 +70,7 @@ class VideoCallView extends ConsumerWidget {
               ),
             ),
           ),
-        if (call.phase != CallPhase.over)
+        if (call.isVideo && call.phase != CallPhase.over)
           Positioned(
             top: 0,
             right: 0,

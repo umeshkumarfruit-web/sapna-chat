@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/helpers/app_feedback.dart';
 import '../../../core/router/app_routes.dart';
 import '../controllers/call_controller.dart';
+import '../services/screen_capture.dart';
 import '../widgets/add_people_sheet.dart';
 import '../widgets/audio_call_view.dart';
 import '../widgets/group_call_view.dart';
@@ -67,7 +68,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                     )
                   : call.isGroup
                   ? GroupCallView(key: const ValueKey('group'), call: call)
-                  : call.isVideo
+                  : call.isVideo || call.isPeerSharing
                   ? VideoCallView(key: const ValueKey('video'), call: call)
                   : AudioCallView(key: const ValueKey('audio'), call: call),
             ),
@@ -88,6 +89,27 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                           iconSize: 32,
                           onPressed: _leave,
                         ),
+                        if (call.hasStarted &&
+                            ref.watch(canShareScreenProvider))
+                          IconButton.filled(
+                            tooltip: call.isSharing
+                                ? 'Stop sharing'
+                                : 'Share screen',
+                            style: IconButton.styleFrom(
+                              backgroundColor: call.isSharing
+                                  ? Colors.white
+                                  : Colors.white24,
+                              foregroundColor: call.isSharing
+                                  ? Colors.black87
+                                  : Colors.white,
+                            ),
+                            icon: Icon(
+                              call.isSharing
+                                  ? Icons.stop_screen_share_outlined
+                                  : Icons.screen_share_outlined,
+                            ),
+                            onPressed: calls.toggleSharing,
+                          ),
                         if (call.canInvite)
                           IconButton.filled(
                             tooltip: 'Add people',

@@ -20,6 +20,12 @@ class GroupCallView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final calls = ref.read(callProvider.notifier);
     final me = ref.watch(profileProvider).value;
+    // Whoever shares their screen gets most of the room.
+    final sharer = call.people
+        .where((p) => p.isSharing && p.phase == CallPhase.connected)
+        .firstOrNull
+        ?.user
+        .id;
     final tiles = [
       for (final person in call.people)
         _Tile(
@@ -63,13 +69,13 @@ class GroupCallView extends ConsumerWidget {
               child: Column(
                 spacing: 8,
                 children: [
-                  for (var i = 0; i < tiles.length; i += 2)
+                  for (final (i, row) in _rows(tiles, sharer).indexed)
                     Expanded(
+                      flex: sharer != null && i == 0 ? 3 : 1,
                       child: Row(
                         spacing: 8,
                         children: [
-                          for (final tile in tiles.skip(i).take(2))
-                            Expanded(child: tile),
+                          for (final tile in row) Expanded(child: tile),
                         ],
                       ),
                     ),
@@ -91,6 +97,19 @@ class GroupCallView extends ConsumerWidget {
       ),
     );
   }
+}
+
+List<List<_Tile>> _rows(List<_Tile> tiles, String? sharer) {
+  bool isSharer(_Tile tile) => sharer != null && tile.user?.id == sharer;
+  if (sharer != null) {
+    return [
+      tiles.where(isSharer).toList(),
+      tiles.where((tile) => !isSharer(tile)).toList(),
+    ];
+  }
+  return [
+    for (var i = 0; i < tiles.length; i += 2) tiles.skip(i).take(2).toList(),
+  ];
 }
 
 class _Tile extends StatelessWidget {

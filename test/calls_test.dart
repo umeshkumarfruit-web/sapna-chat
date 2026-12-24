@@ -40,10 +40,14 @@ void main() {
   late _Phone naina;
   setUp(() => backend = TestBackend());
 
-  Future<TestApp> open(WidgetTester tester, String at) async {
+  Future<TestApp> open(
+    WidgetTester tester,
+    String at, {
+    Size size = const Size(390, 844),
+  }) async {
     naina = _Phone(backend.calls);
     addTearDown(naina.container.dispose);
-    return startApp(tester, at: at, backend: backend);
+    return startApp(tester, at: at, backend: backend, size: size);
   }
 
   ActiveCall? mine(TestApp app) => app.container.read(callProvider);
@@ -52,8 +56,9 @@ void main() {
   Future<TestApp> talking(
     WidgetTester tester, {
     String button = 'Audio call',
+    Size size = const Size(390, 844),
   }) async {
-    final app = await open(tester, AppRoutes.chat('c-naina'));
+    final app = await open(tester, AppRoutes.chat('c-naina'), size: size);
     await tester.tap(find.byTooltip(button));
     await app.settle(600);
     naina.calls.accept().ignore();
@@ -182,6 +187,97 @@ void main() {
     expect(device('p-naina').relays.single['username'], 'p-naina');
     await app.close();
   });
+
+  appTest('an answered call is there at once', (tester) async {
+    final app = await open(tester, AppRoutes.settings);
+    backend.calls
+      ..relayDelay = const Duration(seconds: 2)
+      ..linkDelay = const Duration(milliseconds: 700)
+      ..delay = const Duration(milliseconds: 300);
+    naina.calls.start(backend.people.users['u1']!, CallType.audio).ignore();
+    // All of that happens while it rings.
+    await app.settle(4000);
+    await tester.tap(find.text('Accept'));
+    var waited = 0;
+    while (naina.call?.phase != CallPhase.connected ||
+        mine(app)?.phase != CallPhase.connected) {
+      await app.settle(50);
+      expect(waited += 50, lessThan(1200));
+    }
+    debugPrint('Connected after $waited ms');
+    await app.close();
+  });
+
+  for (final button in ['Audio call', 'Video call']) {
+    appTest('the screen can be shared: $button', (tester) async {
+      final app = await talking(tester, button: button);
+      await tester.tap(find.byTooltip('Share screen'));
+      await app.settle(300);
+      expect(naina.call?.isPeerSharing, isTrue);
+      expect(find.textContaining('Sharing screen'), findsOneWidget);
+      await tester.tap(find.byTooltip('Stop sharing'));
+      await app.settle(300);
+      expect(naina.call?.isPeerSharing, isFalse);
+      expect(device('u1').endSharing, isNull);
+
+      // Stopped from the status bar.
+      await tester.tap(find.byTooltip('Share screen'));
+      await app.settle(300);
+      device('u1').endSharing!();
+      await app.settle(300);
+      expect(mine(app)?.isSharing, isFalse);
+      expect(naina.call?.isPeerSharing, isFalse);
+
+      device('u1').refusesSharing = true;
+      await tester.tap(find.byTooltip('Share screen'));
+      await app.settle(300);
+      expect(mine(app)?.isSharing, isFalse);
+
+      naina.calls.toggleSharing().ignore();
+      await app.settle(300);
+      expect(find.text('their screen'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      naina.calls.toggleSharing().ignore();
+      await app.settle(300);
+      expect(find.text('their screen'), findsNothing);
+      await app.close();
+    });
+  }
+
+  for (final size in const [
+    Size(280, 653),
+    Size(320, 568),
+    Size(568, 320),
+    Size(844, 390),
+    Size(834, 1112),
+  ]) {
+    appTest('a shared screen fits $size, for two and three people', (
+      tester,
+    ) async {
+      final app = await talking(tester, size: size);
+      naina.calls.toggleSharing().ignore();
+      await app.settle(300);
+      expect(find.text('their screen'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Share screen'));
+      await app.settle(300);
+      expect(tester.takeException(), isNull);
+      final omar = _Phone(backend.calls, 'p-omar');
+      addTearDown(omar.container.dispose);
+      backend.people.friendships.add(('p-omar', 'u1'));
+      app.container
+          .read(callProvider.notifier)
+          .invite(backend.people.users['p-omar']!)
+          .ignore();
+      await app.settle(500);
+      omar.calls.accept().ignore();
+      await app.settle(2000);
+      expect(mine(app)?.isGroup, isTrue);
+      expect(find.text('their screen'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await app.close();
+    });
+  }
 
   appTest('a slow relay server delays the call but does not break it', (
     tester,

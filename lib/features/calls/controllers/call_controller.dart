@@ -24,6 +24,7 @@ class CallPerson {
     required this.phase,
     this.isMicOn = true,
     this.isCameraOn = false,
+    this.isSharing = false,
   });
 
   final UserModel user;
@@ -32,6 +33,9 @@ class CallPerson {
   final CallPhase phase;
   final bool isMicOn;
   final bool isCameraOn;
+
+  /// Shows their screen in place of the camera.
+  final bool isSharing;
 
   String get name => user.name.isEmpty ? 'Unavailable account' : user.firstName;
 }
@@ -49,6 +53,7 @@ class ActiveCall {
     this.isCameraOn = false,
     this.isFrontCamera = true,
     this.isSpeakerOn = false,
+    this.isSharing = false,
     this.connectedAt,
     this.notice,
     this.news,
@@ -71,6 +76,9 @@ class ActiveCall {
   final bool isCameraOn;
   final bool isFrontCamera;
   final bool isSpeakerOn;
+
+  /// The others see this device's screen.
+  final bool isSharing;
   final DateTime? connectedAt;
 
   /// Why the call ended, or what went wrong.
@@ -83,10 +91,9 @@ class ActiveCall {
   bool get isGroup => people.length > 1;
   bool get isPeerMicOn => people.firstOrNull?.isMicOn ?? true;
   bool get isPeerCameraOn => people.firstOrNull?.isCameraOn ?? false;
-  bool get canInvite =>
-      connectedAt != null &&
-      phase != CallPhase.over &&
-      people.length < maxPeople - 1;
+  bool get isPeerSharing => people.firstOrNull?.isSharing ?? false;
+  bool get hasStarted => connectedAt != null && phase != CallPhase.over;
+  bool get canInvite => hasStarted && people.length < maxPeople - 1;
 
   /// While it rings, who rings matters. Later, everyone does.
   String get name => isGroup && phase != CallPhase.incoming
@@ -103,6 +110,7 @@ class ActiveCall {
     bool? isCameraOn,
     bool? isFrontCamera,
     bool? isSpeakerOn,
+    bool? isSharing,
     DateTime? connectedAt,
     String? notice,
     String? Function()? news,
@@ -117,6 +125,7 @@ class ActiveCall {
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isFrontCamera: isFrontCamera ?? this.isFrontCamera,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+    isSharing: isSharing ?? this.isSharing,
     connectedAt: connectedAt ?? this.connectedAt,
     notice: notice ?? this.notice,
     news: news == null ? this.news : news(),
@@ -209,7 +218,8 @@ class CallController extends Notifier<ActiveCall?> {
       session.deadline = Timer(ringTime, () => _giveUp(session, 'No answer'));
       session.last = call;
       // The server gives relays only to a call that it knows.
-      await _connect(session, _calls.relays(session.id));
+      _prepare(session);
+      await _connect(session);
     } on Object catch (error) {
       _fail(session, AppException.from(error));
     }
@@ -225,14 +235,14 @@ class CallController extends Notifier<ActiveCall?> {
     session.deadline?.cancel();
     state = call.copyWith(phase: CallPhase.connecting);
     try {
-      final relays = _calls.relays(session.id);
-      await _openMedia(session);
-      if (!_isCurrent(session)) return;
-      final accepted = await _calls.accept(session.id);
-      if (!_isCurrent(session)) return;
-      session.last = accepted;
-      _accepted(session);
-      await _connect(session, relays);
+      // At the same time, because the other person is waiting.
+      final accepting = _calls.accept(session.id).then((accepted) {
+        if (!_isCurrent(session)) return;
+        session.last = accepted;
+        _accepted(session);
+      });
+      await Future.wait([accepting, _openMedia(session)]);
+      if (_isCurrent(session)) await _connect(session);
     } on Object catch (error) {
       _fail(session, AppException.from(error));
     }
@@ -277,14 +287,16 @@ class CallController extends Notifier<ActiveCall?> {
     );
   }
 
-  Future<void> _connect(
-    _Session session,
-    Future<List<Map<String, dynamic>>> relays,
-  ) async {
-    session.relays = await relays;
-    if (!_isCurrent(session)) return;
+  /// What takes time but needs no answer yet happens while it rings.
+  void _prepare(_Session session) {
+    session.relays = _calls.relays(session.id);
     final link = session.link = _calls.link(session.id);
     session.signals = link.signals.listen((signal) => _signal(session, signal));
+  }
+
+  Future<void> _connect(_Session session) async {
+    session.servers = await session.relays;
+    if (!_isCurrent(session)) return;
     session.isReady = true;
     final last = session.last;
     if (last?.status == CallStatus.active) _sync(session, last!);
@@ -327,6 +339,7 @@ class CallController extends Notifier<ActiveCall?> {
       phase: CallPhase.over,
       notice: notice,
       isCameraOn: false,
+      isSharing: false,
       people: const [],
     );
     _goodbye = Timer(const Duration(seconds: 4), () => state = null);
@@ -380,6 +393,7 @@ class CallController extends Notifier<ActiveCall?> {
         ],
       ),
     );
+    _prepare(session);
     // The caller gives up first. This is for when that news gets lost.
     session.deadline = Timer(
       ringTime + const Duration(seconds: 15),
@@ -486,7 +500,7 @@ class CallController extends Notifier<ActiveCall?> {
     return connection = CallConnection(
       tag: tag,
       isOfferer: call.position < member.position,
-      peer: session.device.connect(relays: session.relays),
+      peer: session.device.connect(relays: session.servers),
       send: (signal) =>
           session.link?.send({...signal, ...address}, isGroup: isGroup) ??
           false,
@@ -588,6 +602,7 @@ class CallController extends Notifier<ActiveCall?> {
               },
         isMicOn: connection?.isMicOn ?? true,
         isCameraOn: connection?.isCameraOn ?? false,
+        isSharing: connection?.isSharing ?? false,
       );
 
   // Controls -------------------------------------------------------------------
@@ -597,8 +612,12 @@ class CallController extends Notifier<ActiveCall?> {
   Widget ownView({bool mirror = false}) =>
       _session?.device.view(mirror: mirror) ?? const SizedBox.shrink();
 
-  Widget viewOf(UserModel user) =>
-      _session?.connections[user.id]?.peer?.view() ?? const SizedBox.shrink();
+  /// A screen is shown whole, because its edges matter.
+  Widget viewOf(UserModel user) {
+    final connection = _session?.connections[user.id];
+    return connection?.peer?.view(isWhole: connection.isSharing) ??
+        const SizedBox.shrink();
+  }
 
   void toggleMicrophone() {
     final call = state;
@@ -635,6 +654,40 @@ class CallController extends Notifier<ActiveCall?> {
     }
   }
 
+  Future<void> toggleSharing() async {
+    final call = state;
+    final session = _session;
+    if (call == null || session == null || session.isSwitchingScreen) return;
+    session.isSwitchingScreen = true;
+    try {
+      final isSharing =
+          !call.isSharing &&
+          await session.device.shareScreen(
+            onEnded: () => unawaited(_stopSharing(session)),
+          );
+      if (call.isSharing) {
+        await _stopSharing(session);
+      } else if (isSharing && _isCurrent(session)) {
+        state = state!.copyWith(isSharing: true);
+        _sendMedia(session);
+      }
+    } on Object catch (error) {
+      debugPrint('Screen not shared: ${error.runtimeType}');
+      await session.device.stopSharing();
+      if (!_isCurrent(session)) return;
+      state = state!.copyWith(news: () => null);
+      state = state!.copyWith(news: () => 'Your screen could not be shared');
+    } finally {
+      session.isSwitchingScreen = false;
+    }
+  }
+
+  Future<void> _stopSharing(_Session session) async {
+    if (_isCurrent(session)) state = state!.copyWith(isSharing: false);
+    _sendMedia(session);
+    await session.device.stopSharing();
+  }
+
   void toggleSpeaker() {
     final call = state;
     final session = _session;
@@ -655,8 +708,11 @@ class CallController extends Notifier<ActiveCall?> {
     if (_isCurrent(session)) session.connections.values.forEach(_sendMediaTo);
   }
 
-  void _sendMediaTo(CallConnection connection) =>
-      connection.sendMedia(mic: state!.isMicOn, camera: state!.isCameraOn);
+  void _sendMediaTo(CallConnection connection) => connection.sendMedia(
+    mic: state!.isMicOn,
+    camera: state!.isCameraOn,
+    screen: state!.isSharing,
+  );
 }
 
 /// Everything that belongs to one call and is released with it.
@@ -665,7 +721,8 @@ class _Session {
 
   final String id;
   final CallDevice device;
-  List<Map<String, dynamic>> relays = const [];
+  late Future<List<Map<String, dynamic>>> relays;
+  List<Map<String, dynamic>> servers = const [];
   CallLink? link;
   StreamSubscription<CallSignal>? signals;
 
@@ -686,6 +743,7 @@ class _Session {
   /// Whether connections can be opened.
   bool isReady = false;
   bool isFlipping = false;
+  bool isSwitchingScreen = false;
 
   void stopDeadline() {
     deadline?.cancel();

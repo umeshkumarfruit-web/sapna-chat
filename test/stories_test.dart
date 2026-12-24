@@ -33,6 +33,19 @@ void main() {
     await app.close();
   });
 
+  appTest('a view that did not reach the server is sent again', (tester) async {
+    final backend = TestBackend();
+    final app = await startApp(tester, at: AppRoutes.updates, backend: backend);
+    backend.stories.failure = AppErrorType.network;
+    app.router.push(AppRoutes.story('p-naina')).ignore();
+    await app.settle(600);
+    expect(backend.stories.log, isNot(contains('seen s-kites')));
+    backend.stories.failure = null;
+    await app.settle(6000);
+    expect(backend.stories.log.where((l) => l == 'seen s-kites'), hasLength(1));
+    await app.close();
+  });
+
   appTest('a like that fails is taken back', (tester) async {
     final backend = TestBackend();
     final app = await startApp(
@@ -111,6 +124,47 @@ void main() {
     expect(app.location, AppRoutes.updates);
     await app.close();
   });
+
+  for (final isOnline in [true, false]) {
+    appTest(
+      'a story leaves after 24 hours, ${isOnline ? 'online' : 'offline'}',
+      (tester) async {
+        final backend = TestBackend();
+        final stories = backend.stories.stories;
+        final i = stories.indexWhere((s) => s.id == 's-kites');
+        stories[i] = StoryModel(
+          id: 's-kites',
+          userId: 'p-naina',
+          text: 'Old',
+          postedAt: DateTime.now().subtract(
+            const Duration(hours: 23, minutes: 59, seconds: 52),
+          ),
+        );
+        final app = await startApp(
+          tester,
+          at: AppRoutes.updates,
+          backend: backend,
+        );
+        List<String> ids() => [
+          for (final g in app.container.read(storiesProvider).value!)
+            for (final s in g.stories) s.id,
+        ];
+        expect(ids(), contains('s-kites'));
+        if (isOnline) {
+          stories.removeAt(i);
+        } else {
+          backend.stories.failure = AppErrorType.network;
+        }
+        // The test clock moves timers, but not the time of day.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(seconds: 9)),
+        );
+        await app.settle(12000);
+        expect(ids(), unorderedEquals(['s-mine', 's-count']));
+        await app.close();
+      },
+    );
+  }
 
   appTest('new stories appear by themselves', (tester) async {
     final backend = TestBackend();

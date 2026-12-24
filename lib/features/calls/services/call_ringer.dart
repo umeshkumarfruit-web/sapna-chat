@@ -16,7 +16,7 @@ class CallRinger {
   Timer? _buzz;
 
   void incoming() {
-    _play('assets/sounds/ringtone.wav');
+    _play('assets/sounds/ringtone.wav', AudioPlayer());
     unawaited(HapticFeedback.vibrate());
     _buzz = Timer.periodic(
       const Duration(seconds: 2),
@@ -24,11 +24,16 @@ class CallRinger {
     );
   }
 
-  void outgoing() => _play('assets/sounds/ringback.wav');
+  /// The call already holds the sound of the phone. Asking for it again would
+  /// make the two silence each other.
+  void outgoing() => _play(
+    'assets/sounds/ringback.wav',
+    AudioPlayer(handleInterruptions: false, androidApplyAudioAttributes: false),
+  );
 
-  void _play(String asset) {
+  void _play(String asset, AudioPlayer player) {
     stop();
-    final player = _player = AudioPlayer();
+    _player = player;
     unawaited(() async {
       try {
         await player.setAsset(asset);

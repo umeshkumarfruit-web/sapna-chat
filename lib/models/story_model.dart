@@ -68,6 +68,11 @@ class StoryModel {
   /// One line for a quote in a chat.
   String get summary => text.isEmpty ? 'Photo' : text;
 
+  /// How long friends see a story.
+  static const Duration life = Duration(hours: 24);
+
+  DateTime get endsAt => postedAt.add(life);
+
   StoryModel copyWith({bool? isSeen, bool? isLiked}) => StoryModel(
     id: id,
     userId: userId,

@@ -53,9 +53,12 @@ class _CallStatusTextState extends State<CallStatusText> {
       CallPhase.connecting => 'Connecting…',
       CallPhase.reconnecting => 'Reconnecting…',
       CallPhase.over => call.notice ?? 'Call ended',
-      CallPhase.connected => CallStatusText.clock(
-        DateTime.now().difference(call.connectedAt ?? DateTime.now()),
-      ),
+      CallPhase.connected => [
+        if (call.isSharing) 'Sharing screen',
+        CallStatusText.clock(
+          DateTime.now().difference(call.connectedAt ?? DateTime.now()),
+        ),
+      ].join(' · '),
     };
     return Text(text, textAlign: TextAlign.center, style: widget.style);
   }

@@ -43,81 +43,94 @@ class AppSidebar extends ConsumerWidget {
       ),
       child: SafeArea(
         right: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 4,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20, left: 4),
-                child: Align(
-                  alignment: wide ? Alignment.centerLeft : Alignment.center,
-                  child: AppLogo(size: 38, showName: wide),
+        // Scrolls on a phone that lies on its side.
+        child: CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 16,
                 ),
-              ),
-              for (final (i, item) in homeDestinations.indexed)
-                _SidebarItem(
-                  icon: i == currentIndex ? item.selected : item.icon,
-                  label: item.label,
-                  count: counts[i],
-                  isSelected: i == currentIndex,
-                  onTap: () => onSelected(i),
-                ),
-              const Spacer(),
-              _SidebarItem(
-                icon: isDark
-                    ? Icons.light_mode_outlined
-                    : Icons.dark_mode_outlined,
-                label: isDark ? 'Light mode' : 'Dark mode',
-                onTap: () => ref
-                    .read(themeModeProvider.notifier)
-                    .set(isDark ? ThemeMode.light : ThemeMode.dark),
-              ),
-              _SidebarItem(
-                icon: Icons.settings_outlined,
-                label: 'Settings',
-                onTap: () => context.push(AppRoutes.settings),
-              ),
-              const SizedBox(height: 6),
-              InkWell(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                onTap: () => context.push(AppRoutes.profile),
-                child: Padding(
-                  padding: const EdgeInsets.all(7),
-                  child: Row(
-                    mainAxisAlignment: wide
-                        ? MainAxisAlignment.start
-                        : MainAxisAlignment.center,
-                    spacing: 11,
-                    children: [
-                      AppAvatar.user(me, size: 40),
-                      if (wide)
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                me.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.titleSmall,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 20, left: 4),
+                      child: Align(
+                        alignment: wide
+                            ? Alignment.centerLeft
+                            : Alignment.center,
+                        child: AppLogo(size: 38, showName: wide),
+                      ),
+                    ),
+                    for (final (i, item) in homeDestinations.indexed)
+                      _SidebarItem(
+                        icon: i == currentIndex ? item.selected : item.icon,
+                        label: item.label,
+                        count: counts[i],
+                        isSelected: i == currentIndex,
+                        onTap: () => onSelected(i),
+                      ),
+                    const Spacer(),
+                    _SidebarItem(
+                      icon: isDark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      label: isDark ? 'Light mode' : 'Dark mode',
+                      onTap: () => ref
+                          .read(themeModeProvider.notifier)
+                          .set(isDark ? ThemeMode.light : ThemeMode.dark),
+                    ),
+                    _SidebarItem(
+                      icon: Icons.settings_outlined,
+                      label: 'Settings',
+                      onTap: () => context.push(AppRoutes.settings),
+                    ),
+                    const SizedBox(height: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      onTap: () => context.push(AppRoutes.profile),
+                      child: Padding(
+                        padding: const EdgeInsets.all(7),
+                        child: Row(
+                          mainAxisAlignment: wide
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.center,
+                          spacing: 11,
+                          children: [
+                            AppAvatar.user(me, size: 40),
+                            if (wide)
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      me.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.text.titleSmall,
+                                    ),
+                                    Text(
+                                      '@${me.username}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.text.labelSmall,
+                                    ),
+                                  ],
+                                ),
                               ),
-                              Text(
-                                '@${me.username}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.labelSmall,
-                              ),
-                            ],
-                          ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

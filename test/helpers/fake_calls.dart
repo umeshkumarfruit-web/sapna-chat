@@ -113,6 +113,12 @@ class FakeCalls {
   /// How long the server takes to hand out relays.
   Duration relayDelay = const Duration(milliseconds: 20);
 
+  /// How long a channel takes to open. Signals sent earlier are lost.
+  Duration linkDelay = Duration.zero;
+
+  /// How long every request takes.
+  Duration delay = const Duration(milliseconds: 20);
+
   /// Lets nobody use a microphone.
   bool isMicrophoneBlocked = false;
 
@@ -185,7 +191,7 @@ class _Repository implements CallRepository {
   final String me;
 
   Future<T> _reply<T>(T Function() body) async {
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await Future<void>.delayed(server.delay);
     final failure = server.failure;
     if (failure != null) throw AppException(failure);
     return body();
@@ -335,7 +341,13 @@ class _Repository implements CallRepository {
 }
 
 class FakeCallLink implements CallLink {
-  FakeCallLink(this.server, this.callId, this.me);
+  FakeCallLink(this.server, this.callId, this.me) {
+    if (server.linkDelay == Duration.zero) return;
+    _isOpen = false;
+    Timer(server.linkDelay, () => _isOpen = true);
+  }
+
+  bool _isOpen = true;
 
   final FakeCalls server;
   final String callId;
@@ -347,9 +359,10 @@ class FakeCallLink implements CallLink {
 
   @override
   bool send(CallSignal signal, {bool isGroup = false}) {
+    if (!_isOpen) return false;
     if (server.isLossy) return true;
     for (final MapEntry(:key, :value) in server._links.entries) {
-      if (key.startsWith('$callId/') && value.me != me) {
+      if (key.startsWith('$callId/') && value.me != me && value._isOpen) {
         value._signals.add(signal);
       }
     }
@@ -371,6 +384,10 @@ class FakeCallDevice implements CallDevice {
   List<Map<String, dynamic>> relays = const [];
   bool isMicOn = true;
   bool isSpeakerOn = false;
+
+  /// Null while the screen is private. Stops the sharing like Android does.
+  VoidCallback? endSharing;
+  bool refusesSharing = false;
   bool isClosed = false;
   bool _hasVideo = false;
 
@@ -407,6 +424,15 @@ class FakeCallDevice implements CallDevice {
   Future<void> flipCamera({required bool front}) async {}
   @override
   Future<void> setSpeaker({required bool on}) async => isSpeakerOn = on;
+  @override
+  Future<bool> shareScreen({required VoidCallback onEnded}) async {
+    if (refusesSharing) return false;
+    endSharing = onEnded;
+    return true;
+  }
+
+  @override
+  Future<void> stopSharing() async => endSharing = null;
   @override
   Widget view({bool mirror = false}) => const Text('my picture');
   @override
@@ -465,7 +491,8 @@ class FakeCallPeer implements CallPeer {
   }
 
   @override
-  Widget view() => const Text('their picture');
+  Widget view({bool isWhole = false}) =>
+      Text(isWhole ? 'their screen' : 'their picture');
 
   @override
   Future<void> close() async {

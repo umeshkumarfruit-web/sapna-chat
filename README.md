@@ -38,7 +38,7 @@ If iOS falls back to CocoaPods, add `PERMISSION_CAMERA=1` to the Podfile as the 
 - **Requests:** Contacts > Incoming and Sent. Both people see changes without refreshing.
 - **Chat:** open a friend's profile and choose Message. Both people see messages, ticks and typing live.
 - **Message actions:** press and hold a message, or right-click on a computer. Swipe right to reply.
-- **Calls:** open a chat with a friend and tap the phone or the camera. Both people need the app open. Once connected, **Add people** at the top left rings another friend.
+- **Calls:** open a chat with a friend and tap the phone or the camera. Both people need the app open. Once connected, **Add people** at the top left rings another friend, and **Share screen** shows them this screen (Android app and computer browsers).
 - **Theme:** Settings > Dark mode.
 
 ## Structure
@@ -136,6 +136,8 @@ Nothing in the app is sample data any more.
 
 **How it works.** `CallController` runs the one call of a device, whatever page is open. `CallDevice` is the microphone and camera. For each other person, a `CallConnection` arranges a `CallPeer`, the WebRTC connection to their device. The database decides who may call whom, notices when someone is busy, and keeps the history. Sound and picture go **directly from device to device**, or through a relay when the networks do not allow that. WebRTC encrypts them on the way, and the relay cannot read them. Nothing is recorded.
 
+While it rings, both devices already fetch the relay and open the channel, so an answered call connects quickly. A shared screen travels in the place of the camera picture. Android requires a notification during that time: `ScreenShareService`.
+
 **Web builds** need `--dart-define=WEBRTC_USE_HTML_ELEMENT_VIEW=true`, as in `.github/workflows/deploy.yml`. The browser then shows the video itself. Without it, pictures can stay black.
 
 **Migrations.** `023_create_calls.sql` and `028_create_group_calls.sql`. Run them before publishing the app.
@@ -152,7 +154,7 @@ Nothing in the app is sample data any more.
 - On Android, the system can silence the microphone while the app is in the background.
 - "Camera off" sends black pictures. The camera light may stay on.
 - Up to four people. Every device sends its sound and picture to each of the others, so a group video call needs a good connection. Everyone in it needs version 5.3 or newer.
-- No screen sharing, and an audio call cannot become a video call.
+- An audio call cannot become a video call. Phone browsers cannot share a screen. A shared screen comes without the sound of other apps.
 
 ## Documents
 

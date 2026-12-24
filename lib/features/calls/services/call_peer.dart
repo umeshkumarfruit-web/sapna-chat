@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/app_exceptions.dart';
+import 'screen_capture.dart';
 
 enum PeerConnection { connected, interrupted, failed }
 
@@ -24,6 +25,11 @@ abstract interface class CallDevice {
   void setCamera({required bool on});
   Future<void> flipCamera({required bool front});
   Future<void> setSpeaker({required bool on});
+
+  /// Sends the screen in place of the camera. False when the person decides
+  /// against it. [onEnded] is called when the system stops it.
+  Future<bool> shareScreen({required VoidCallback onEnded});
+  Future<void> stopSharing();
 
   /// The own picture.
   Widget view({bool mirror = false});
@@ -46,8 +52,9 @@ abstract interface class CallPeer {
   Future<void> acceptAnswer(String sdp);
   Future<void> addCandidate(Map<String, dynamic> candidate);
 
-  /// The picture of the other person.
-  Widget view();
+  /// The picture of the other person. [isWhole] shows all of it, with bars
+  /// beside it where needed.
+  Widget view({bool isWhole = false});
   Future<void> close();
 }
 
@@ -78,6 +85,7 @@ class WebRtcCallDevice implements CallDevice {
   final _view = RTCVideoRenderer();
   final List<WebRtcCallPeer> _peers = [];
   MediaStream? _local;
+  ScreenCapture? _screen;
   bool _isClosed = false;
 
   @override
@@ -131,6 +139,7 @@ class WebRtcCallDevice implements CallDevice {
     final peer = WebRtcCallPeer();
     _peers.add(peer);
     await peer.open(_local!, relays);
+    if (_screen case final screen?) await peer.sendPicture(screen.track);
     return peer;
   }
 
@@ -165,12 +174,38 @@ class WebRtcCallDevice implements CallDevice {
     });
     if (_isClosed) return _release(fresh);
     final track = fresh.getVideoTracks().first;
-    for (final peer in _peers) {
-      await peer.replaceCamera(track);
-    }
+    if (_screen == null) await _sendPicture(track);
     await stream.removeTrack(old);
     await stream.addTrack(track);
     _view.srcObject = stream;
+  }
+
+  Future<void> _sendPicture(MediaStreamTrack? track) async {
+    for (final peer in _peers) {
+      await peer.sendPicture(track);
+    }
+  }
+
+  @override
+  Future<bool> shareScreen({required VoidCallback onEnded}) async {
+    final screen = await ScreenCapture.start(onEnded);
+    if (screen == null) return false;
+    if (_isClosed) {
+      await screen.stop();
+      return false;
+    }
+    _screen = screen;
+    await _sendPicture(screen.track);
+    return true;
+  }
+
+  @override
+  Future<void> stopSharing() async {
+    final screen = _screen;
+    _screen = null;
+    if (screen == null) return;
+    await _attempt(() => _sendPicture(_local?.getVideoTracks().firstOrNull));
+    await _attempt(screen.stop);
   }
 
   @override
@@ -198,6 +233,7 @@ class WebRtcCallDevice implements CallDevice {
     _isClosed = true;
     final stream = _local;
     if (stream != null) await _attempt(() => _release(stream));
+    if (_screen case final screen?) await _attempt(screen.stop);
     await _disposeView(_view);
   }
 }
@@ -213,7 +249,9 @@ class WebRtcCallPeer implements CallPeer {
   final _candidates = StreamController<Map<String, dynamic>>.broadcast();
   final _view = RTCVideoRenderer();
   RTCPeerConnection? _pc;
-  RTCRtpSender? _cameraSender;
+  RTCRtpSender? _pictureSender;
+  MediaStream? _stream;
+  MediaStreamTrack? _picture;
   bool _isClosed = false;
 
   @override
@@ -227,14 +265,30 @@ class WebRtcCallPeer implements CallPeer {
     List<Map<String, dynamic>> relays,
   ) async {
     await _view.initialize();
-    Future<RTCPeerConnection> create(List<Map<String, dynamic>> relays) =>
-        createPeerConnection({
-          'iceServers': [_addressServers, ...relays],
-          'sdpSemantics': 'unified-plan',
-        });
+    Future<RTCPeerConnection> create(List<Map<String, dynamic>> relays) async {
+      final pc = await createPeerConnection({
+        'iceServers': [_addressServers, ...relays],
+        'sdpSemantics': 'unified-plan',
+      });
+      try {
+        // Android reports wrong settings only here, not in the step before.
+        for (final track in stream.getTracks()) {
+          final sender = await pc.addTrack(track, stream);
+          if (track.kind == 'video') {
+            _picture = track;
+            _pictureSender = sender;
+          }
+        }
+      } on Object {
+        await _attempt(pc.dispose);
+        rethrow;
+      }
+      return pc;
+    }
+
     late final RTCPeerConnection pc;
     try {
-      pc = await create(relays);
+      pc = await create(relays.where(_isUsable).toList());
     } on Object {
       // A relay with wrong settings must not prevent a direct connection.
       if (relays.isEmpty) rethrow;
@@ -243,6 +297,7 @@ class WebRtcCallPeer implements CallPeer {
     }
     if (_isClosed) return pc.dispose();
     _pc = pc;
+    _stream = stream;
     pc
       ..onIceCandidate = (candidate) {
         if (candidate.candidate?.isNotEmpty ?? false) {
@@ -272,11 +327,23 @@ class WebRtcCallPeer implements CallPeer {
         ),
         _ => null,
       };
-    for (final track in stream.getTracks()) {
-      final sender = await pc.addTrack(track, stream);
-      if (track.kind == 'video') _cameraSender = sender;
-    }
   }
+
+  /// Android cannot recover from a wrong entry, not even by leaving it out
+  /// afterwards. Every relay needs an address, a name and a password.
+  static bool _isUsable(Map<String, dynamic> server) {
+    final given = server['urls'];
+    final urls = given is List ? given : [given];
+    bool has(String key) => (server[key] as String? ?? '').isNotEmpty;
+    return urls.isNotEmpty &&
+        urls.every((url) => _address.hasMatch('$url')) &&
+        (urls.every((url) => '$url'.startsWith('stun')) ||
+            has('username') && has('credential'));
+  }
+
+  static final _address = RegExp(
+    r'^(stun|turn)s?:[A-Za-z0-9.\-\[\]:]+(\?transport=(udp|tcp))?$',
+  );
 
   void _emit<T>(StreamController<T> controller, T value) {
     if (!controller.isClosed) controller.add(value);
@@ -291,9 +358,25 @@ class WebRtcCallPeer implements CallPeer {
     'offerToReceiveVideo': true,
   };
 
+  /// Without a camera there is still a place for a picture, so that a screen
+  /// can be shared later without a new agreement.
+  Future<void> _keepPlace(RTCRtpTransceiver place) async {
+    final sender = _pictureSender = place.sender;
+    await sender.setStreams([_stream!]);
+    if (_picture case final picture?) await sender.replaceTrack(picture);
+  }
+
   @override
   Future<String> createOffer({bool restart = false}) async {
     final pc = _open;
+    if (_pictureSender == null) {
+      await _keepPlace(
+        await pc.addTransceiver(
+          kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+          init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
+        ),
+      );
+    }
     final offer = await pc.createOffer({
       ..._wants,
       if (restart) 'iceRestart': true,
@@ -306,6 +389,14 @@ class WebRtcCallPeer implements CallPeer {
   Future<String> answerOffer(String sdp) async {
     final pc = _open;
     await pc.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
+    if (_pictureSender == null) {
+      for (final place in await pc.getTransceivers()) {
+        if (place.receiver.track?.kind != 'video') continue;
+        await place.setDirection(TransceiverDirection.SendRecv);
+        await _keepPlace(place);
+        break;
+      }
+    }
     final answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     return answer.sdp!;
@@ -325,14 +416,18 @@ class WebRtcCallPeer implements CallPeer {
         ),
       );
 
-  Future<void> replaceCamera(MediaStreamTrack track) async {
-    if (!_isClosed) await _cameraSender?.replaceTrack(track);
+  Future<void> sendPicture(MediaStreamTrack? track) async {
+    if (_isClosed) return;
+    _picture = track;
+    await _pictureSender?.replaceTrack(track);
   }
 
   @override
-  Widget view() => RTCVideoView(
+  Widget view({bool isWhole = false}) => RTCVideoView(
     _view,
-    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+    objectFit: isWhole
+        ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+        : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
   );
 
   @override

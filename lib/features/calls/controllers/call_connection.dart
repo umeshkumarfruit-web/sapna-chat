@@ -24,7 +24,10 @@ class CallConnection {
     _work = _open(peer);
   }
 
-  static const Duration _retry = Duration(seconds: 2);
+  static const Duration _retry = Duration(seconds: 1);
+
+  /// While the channel is still opening.
+  static const Duration _soon = Duration(milliseconds: 150);
   static const Duration _restartPause = Duration(seconds: 8);
 
   /// Differs each time one of the two joins, so signals meant for an earlier
@@ -38,6 +41,7 @@ class CallConnection {
   LinkState state = LinkState.connecting;
   bool isMicOn = true;
   bool isCameraOn = false;
+  bool isSharing = false;
 
   /// Null until the device is ready.
   CallPeer? peer;
@@ -66,7 +70,8 @@ class CallConnection {
       _streams
         ..add(opened.connection.listen(_connection))
         ..add(opened.candidates.listen(_found));
-      if (!isOfferer) _askForOffer(Duration.zero);
+      // The other side may be waiting already. If not, it asks.
+      isOfferer ? _enqueue(_offer) : _askForOffer(Duration.zero);
     } on Object catch (error) {
       debugPrint('No connection prepared: ${error.runtimeType}');
     }
@@ -119,6 +124,7 @@ class CallConnection {
       case 'media':
         isMicOn = signal['mic'] != false;
         isCameraOn = signal['camera'] == true;
+        isSharing = signal['screen'] == true;
         _changed();
     }
   }
@@ -171,6 +177,7 @@ class CallConnection {
     if (isOfferer) {
       _repeat(wait, () {
         if (state != LinkState.connected) _enqueue(_offer);
+        return true;
       });
     } else {
       _askForOffer(wait);
@@ -180,19 +187,17 @@ class CallConnection {
   void _askForOffer(Duration first) =>
       _repeat(first, () => _send({'kind': 'ready'}));
 
-  void _repeat(Duration first, VoidCallback attempt) {
+  /// Until something else stops it. [attempt] says whether it was sent.
+  void _repeat(Duration first, bool Function() attempt) {
     _asking?.cancel();
-    _asking = Timer(first, () {
-      _asking = Timer.periodic(_retry, (_) => attempt());
-      attempt();
-    });
+    _asking = Timer(first, () => _repeat(attempt() ? _retry : _soon, attempt));
   }
 
   /// Collects for a moment, because many arrive at once.
   void _found(Map<String, dynamic> candidate) {
     _local.add(candidate);
     _unsent.add(candidate);
-    _flush ??= Timer(const Duration(milliseconds: 150), () {
+    _flush ??= Timer(const Duration(milliseconds: 60), () {
       _flush = null;
       _send({
         'kind': 'ice',
@@ -210,8 +215,17 @@ class CallConnection {
     'ice': [..._local],
   });
 
-  void sendMedia({required bool mic, required bool camera}) =>
-      _send({'kind': 'media', 'mic': mic, 'camera': camera});
+  /// A shared screen also counts as a camera, for apps before 5.4.
+  void sendMedia({
+    required bool mic,
+    required bool camera,
+    required bool screen,
+  }) => _send({
+    'kind': 'media',
+    'mic': mic,
+    'camera': camera || screen,
+    'screen': screen,
+  });
 
   bool get _canApply =>
       _description != null && (_isAnswered || _offeredAt == null);

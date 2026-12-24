@@ -27,10 +27,17 @@ final oneStoryProvider = FutureProvider.autoDispose.family<StoryGroup?, String>(
 class StoriesController extends AsyncNotifier<List<StoryGroup>> {
   /// One action can send several signals. They lead to one request.
   static const Duration _settle = Duration(milliseconds: 200);
+  static const Duration _recheck = Duration(seconds: 5);
 
   /// Watched here, perhaps before the server knows.
   final Set<String> _seen = {};
+
+  /// Watched, but the server did not confirm it yet.
+  final Set<String> _unsaved = {};
+  Timer? _again;
+  bool _isSaving = false;
   Timer? _timer;
+  Timer? _end;
   int _asked = 0;
 
   StoryRepository get _stories => ref.read(storyRepositoryProvider);
@@ -39,29 +46,69 @@ class StoriesController extends AsyncNotifier<List<StoryGroup>> {
   Future<List<StoryGroup>> build() async {
     _asked++;
     _seen.clear();
+    _unsaved.clear();
     final userId = ref.watch(userIdProvider);
     if (userId == null) return const [];
     final repository = ref.watch(storyRepositoryProvider);
     final changes = repository.changes(userId).listen((_) {
       _timer ??= Timer(_settle, () {
         _timer = null;
+        // Also after the connection came back.
+        unawaited(_saveViews());
         unawaited(refresh());
       });
     });
     ref.onDispose(() {
+      _again?.cancel();
+      _end?.cancel();
       _timer?.cancel();
       _timer = null;
       unawaited(changes.cancel());
     });
-    return repository.fetchAll();
+    final groups = await repository.fetchAll();
+    if (ref.mounted) _awaitEnd(groups);
+    return groups;
   }
 
-  /// Reloads quietly. If that fails, what is already there stays.
-  Future<void> refresh() async {
+  /// Asks the server again when the next story ends, because the clock of a
+  /// phone can be wrong. Without a connection, the clock has to do.
+  void _awaitEnd(List<StoryGroup> groups) {
+    _end?.cancel();
+    final ends = [
+      for (final group in groups)
+        for (final story in group.stories) story.endsAt,
+    ];
+    if (ends.isEmpty) return;
+    final wait = ends
+        .reduce((a, b) => a.isBefore(b) ? a : b)
+        .difference(DateTime.now());
+    _end = Timer(wait < _recheck ? _recheck : wait, () async {
+      if (await refresh() || !ref.mounted) return;
+      final now = DateTime.now();
+      final left = [
+        for (final group in state.value ?? const <StoryGroup>[])
+          if (group.stories.any((s) => s.endsAt.isAfter(now)))
+            StoryGroup(
+              user: group.user,
+              stories: [
+                for (final s in group.stories)
+                  if (s.endsAt.isAfter(now)) s,
+              ],
+            ),
+      ];
+      state = AsyncData(left);
+      _awaitEnd(left);
+    });
+  }
+
+  /// Reloads quietly. If that fails, what is already there stays, and the
+  /// answer is false.
+  Future<bool> refresh() async {
     final asked = ++_asked;
     try {
       final fresh = await _stories.fetchAll();
-      if (!ref.mounted || asked != _asked) return;
+      if (!ref.mounted || asked != _asked) return true;
+      _awaitEnd(fresh);
       state = AsyncData([
         for (final group in fresh)
           StoryGroup(
@@ -72,8 +119,10 @@ class StoriesController extends AsyncNotifier<List<StoryGroup>> {
             ],
           ),
       ]);
+      return true;
     } on AppException catch (error) {
       debugPrint('Stories not reloaded: ${error.type.name}');
+      return false;
     }
   }
 
@@ -92,10 +141,33 @@ class StoriesController extends AsyncNotifier<List<StoryGroup>> {
   Future<void> markSeen(String storyId) async {
     _seen.add(storyId);
     _change(storyId, (s) => s.copyWith(isSeen: true));
+    _unsaved.add(storyId);
+    await _saveViews();
+  }
+
+  /// Tries until the server knows, so the owner sees everyone who watched.
+  Future<void> _saveViews() async {
+    if (_isSaving) return;
+    _isSaving = true;
+    _again?.cancel();
     try {
-      await _stories.markSeen(storyId);
-    } on AppException catch (error) {
-      debugPrint('Story view not saved: ${error.type.name}');
+      while (_unsaved.isNotEmpty) {
+        final storyId = _unsaved.first;
+        try {
+          await _stories.markSeen(storyId);
+        } on AppException catch (error) {
+          debugPrint('Story view not saved: ${error.type.name}');
+          if (!ref.mounted) return;
+          if (error.isTemporary) {
+            _again = Timer(const Duration(seconds: 5), _saveViews);
+            return;
+          }
+        }
+        _unsaved.remove(storyId);
+        if (!ref.mounted) return;
+      }
+    } finally {
+      _isSaving = false;
     }
   }
 
