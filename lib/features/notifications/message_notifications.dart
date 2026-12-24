@@ -72,7 +72,18 @@ class PushMessage {
 /// app and in the short-lived isolates Android starts while the app is closed,
 /// so it uses neither providers nor the session.
 abstract final class MessageNotifications {
-  static const String _channelId = 'messages';
+  /// Android never changes the sound of a channel that exists. A new sound
+  /// therefore needs a new name here, and the old one below.
+  static const _channel = AndroidNotificationChannel(
+    'messages_tone',
+    'Messages',
+    description: 'New messages from your friends',
+    // Shows on top of the screen, with sound.
+    importance: Importance.max,
+    // Our own, so a phone without a default sound is not silent.
+    sound: RawResourceAndroidNotificationSound('message_tone'),
+  );
+  static const String _oldChannelId = 'messages';
   static const String _replyAction = 'reply';
 
   /// Conversations differ by tag. The number is the same for all.
@@ -98,6 +109,8 @@ abstract final class MessageNotifications {
       },
       onDidReceiveBackgroundNotificationResponse: onNotificationReply,
     );
+    await _android?.deleteNotificationChannel(channelId: _oldChannelId);
+    await _android?.createNotificationChannel(_channel);
   }
 
   /// The conversation whose notification started the app.
@@ -135,11 +148,11 @@ abstract final class MessageNotifications {
       payload: message.payload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          _channelId,
-          'Messages',
-          channelDescription: 'New messages from your friends',
-          // Shows on top of the screen, with the phone's notification sound.
-          importance: Importance.max,
+          _channel.id,
+          _channel.name,
+          channelDescription: _channel.description,
+          importance: _channel.importance,
+          sound: _channel.sound,
           priority: Priority.high,
           category: AndroidNotificationCategory.message,
           color: AppColors.primary,

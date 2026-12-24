@@ -1,14 +1,18 @@
-"""Makes the two call tones in assets/sounds. Needs only Python."""
+"""Makes the call tones in assets/sounds and the message tone of Android.
+Needs only Python."""
 import math
 import struct
 import wave
 from pathlib import Path
 
 RATE = 8000
-OUT = Path(__file__).resolve().parent.parent / 'assets' / 'sounds'
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / 'assets' / 'sounds'
+# Android plays the sound of a notification itself, from its own resources.
+ANDROID = ROOT / 'android' / 'app' / 'src' / 'main' / 'res' / 'raw'
 
 
-def save(name, seconds, notes):
+def save(name, seconds, notes, folder=OUT):
     """notes: (start, length, frequency, loudness)"""
     samples = [0.0] * int(RATE * seconds)
     for start, length, frequency, loudness in notes:
@@ -18,7 +22,7 @@ def save(name, seconds, notes):
             tone = math.sin(2 * math.pi * frequency * t)
             tone += 0.3 * math.sin(4 * math.pi * frequency * t)
             samples[int(start * RATE) + i] += tone * loudness * max(fade, 0)
-    with wave.open(str(OUT / name), 'wb') as file:
+    with wave.open(str(folder / name), 'wb') as file:
         file.setnchannels(1)
         file.setsampwidth(2)
         file.setframerate(RATE)
@@ -32,3 +36,5 @@ save('ringtone.wav', 3, [
     (repeat * 0.9 + n * 0.2, 0.24, note, 0.4)
     for repeat in range(2) for n, note in enumerate(melody)])
 save('ringback.wav', 4, [(0, 1.2, 425, 0.14)])
+save('message_tone.wav', 0.75, [
+    (0, 0.2, 880, 0.7), (0.13, 0.6, 1318.51, 0.7)], ANDROID)
