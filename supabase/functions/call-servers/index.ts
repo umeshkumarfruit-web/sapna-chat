@@ -2,7 +2,9 @@
 // Without a relay, calls fail between networks that allow no direct connection,
 // such as most mobile data. Called by the app: see CALLS_SETUP.md.
 //
-// Secrets: TURN_KEY_ID and TURN_KEY_API_TOKEN, from Cloudflare.
+// Secrets, from any relay provider: TURN_URLS (separated by commas),
+// TURN_USERNAME and TURN_CREDENTIAL. Or, from Cloudflare, TURN_KEY_ID and
+// TURN_KEY_API_TOKEN, which make a new password for every call.
 // Supabase adds SUPABASE_URL and the keys by itself.
 
 interface IceServer {
@@ -41,7 +43,16 @@ async function isInLiveCall(request: Request, callId: string): Promise<boolean> 
   return call?.status === "ringing" || call?.status === "active";
 }
 
-async function relays(): Promise<IceServer[]> {
+function relays(): Promise<IceServer[]> {
+  if (env("TURN_KEY_ID")) return cloudflareRelays();
+  const urls = env("TURN_URLS").split(",").map((url) => url.trim()).filter(Boolean);
+  const username = env("TURN_USERNAME");
+  const credential = env("TURN_CREDENTIAL");
+  if (!urls.length || !username || !credential) throw new Error("No relay is set up");
+  return Promise.resolve([{ urls, username, credential }]);
+}
+
+async function cloudflareRelays(): Promise<IceServer[]> {
   const response = await fetch(
     `https://rtc.live.cloudflare.com/v1/turn/keys/${env("TURN_KEY_ID")}` +
       "/credentials/generate-ice-servers",

@@ -75,7 +75,7 @@ Each person has one private Realtime channel, `presence:<user id>`. Only they ca
 - `call:<call id>` can be used only by the two people, and only until the call ends. It carries connection details, never sound or picture.
 - WebRTC encrypts sound and picture between the two devices. The keys are checked with details that travel through Supabase, so this is not a claim of independently reviewed end-to-end encryption.
 - Friends in a call can see each other's internet address, because they connect directly.
-- `call-servers` gives relay passwords only to the two people of a call that is ringing or running, and they expire after four hours. The Cloudflare token stays in the function's secrets. The relay sees internet addresses and the amount of data, not sound or picture.
+- `call-servers` gives relay passwords only to the two people of a call that is ringing or running. With Cloudflare they expire after four hours. With a provider that has one fixed password, a person who was in a call could keep using it, which costs traffic but opens no calls: change it at the provider if that happens. The relay sees internet addresses and the amount of data, not sound or picture.
 
 ## Keys
 
