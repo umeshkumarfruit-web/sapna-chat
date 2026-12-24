@@ -115,6 +115,40 @@ void main() {
     await app.close();
   });
 
+  appTest('info shows when a message arrived and was seen', (tester) async {
+    final app = await startApp(tester, at: _naina);
+    await app.write('On my way');
+    await app.act('On my way', 'Info');
+    expect(find.text('Not delivered yet'), findsOneWidget);
+    expect(find.text('Not seen yet'), findsOneWidget);
+    // Both appear while the sheet is open.
+    app.backend.chats.markDeliveredTo(
+      'p-naina',
+      'c-naina',
+      at: DateTime(2020, 3, 4, 9, 5),
+    );
+    await app.settle(500);
+    expect(find.text('4 Mar 2020, 9:05 AM'), findsOneWidget);
+    expect(find.text('Not seen yet'), findsOneWidget);
+    app.backend.chats.markReadBy(
+      'p-naina',
+      'c-naina',
+      at: DateTime(2020, 3, 4, 18, 30),
+    );
+    await app.settle(500);
+    expect(find.text('4 Mar 2020, 6:30 PM'), findsOneWidget);
+    await app.close();
+  });
+
+  appTest('there is no info about messages of others', (tester) async {
+    final app = await startApp(tester, at: _naina);
+    await tester.longPress(find.text('Bring tea').last);
+    await app.settle(500);
+    expect(find.text('Reply'), findsOneWidget);
+    expect(find.text('Info'), findsNothing);
+    await app.close();
+  });
+
   appTest('react, edit, reply, forward and delete', (tester) async {
     final app = await startApp(tester, at: _naina);
     await app.write('On my way');
@@ -409,6 +443,38 @@ void main() {
     await app.go(AppRoutes.chats);
     expect(find.text('Naina Rao'), findsWidgets);
     expect(find.text('No messages'), findsOneWidget);
+    await app.close();
+  });
+
+  appTest('a deleted chat leaves the list until the next message', (
+    tester,
+  ) async {
+    final app = await startApp(tester, at: AppRoutes.chats);
+    bool isListed() => app.container
+        .read(chatRowsProvider(false))
+        .any((chat) => chat.id == 'c-omar');
+    Future<void> delete(String answer) async {
+      await tester.longPress(find.text('Omar Farooq'));
+      await app.settle(500);
+      await tester.tap(find.text('Delete chat'));
+      await app.settle(500);
+      await tester.tap(find.text(answer).last);
+      await app.settle(800);
+    }
+
+    await delete('Cancel');
+    expect(isListed(), isTrue);
+    await delete('Delete chat');
+    expect(isListed(), isFalse);
+    expect(find.text('Thanks for the notes'), findsNothing);
+    expect(app.backend.chats.stored('c-omar'), hasLength(1));
+
+    app.backend.chats.write('c-omar', 'p-omar', 'One more thing');
+    await app.settle(600);
+    expect(isListed(), isTrue);
+    expect(find.text('One more thing'), findsOneWidget);
+    await app.go(AppRoutes.chat('c-omar'));
+    expect(find.text('Thanks for the notes'), findsNothing);
     await app.close();
   });
 

@@ -24,6 +24,28 @@ enum MessageType {
 /// How far a message of mine has come. The last three come from the server.
 enum MessageStatus { sending, failed, sent, delivered, read }
 
+/// When a message of mine reached the other person. Null: not yet, or not known.
+@immutable
+class MessageReceipt {
+  const MessageReceipt({this.deliveredAt, this.readAt});
+
+  factory MessageReceipt.fromJson(Map<String, dynamic> json) {
+    DateTime? time(String key) => switch (json[key]) {
+      final String text => DateTime.parse(text).toLocal(),
+      _ => null,
+    };
+    return MessageReceipt(
+      deliveredAt: time('delivered_at'),
+      readAt: time('read_at'),
+    );
+  }
+
+  final DateTime? deliveredAt;
+
+  /// Also null when either person has read receipts off.
+  final DateTime? readAt;
+}
+
 /// The file of a message. [bytes] exists only on the device that sends it.
 @immutable
 class MessageMedia {

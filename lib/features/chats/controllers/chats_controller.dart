@@ -37,7 +37,8 @@ final chatRowsProvider = Provider.family<List<ChatModel>, bool>(
       [
         for (final chat in ref.watch(chatsProvider).value ?? <ChatModel>[])
           // Chats that were opened but never written in are not listed.
-          if (chat.isArchived == archived && chat.version > 0) chat,
+          if (chat.isArchived == archived && chat.version > 0 && chat.isListed)
+            chat,
       ]..sort((a, b) {
         if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
         return b.updatedAt.compareTo(a.updatedAt);
@@ -237,6 +238,7 @@ class ChatsController extends AsyncNotifier<List<ChatModel>> {
     final last = c.lastMessage;
     if (last != null && message.seq < last.seq) return c;
     return c.copyWith(
+      isListed: true,
       lastMessage: () => message,
       updatedAt: last?.id == message.id ? null : message.sentAt,
     );
@@ -289,6 +291,11 @@ class ChatsController extends AsyncNotifier<List<ChatModel>> {
 
   Future<void> clear(String chatId) async {
     await _chats.clear(chatId);
+    if (ref.mounted) await _reload(chatId);
+  }
+
+  Future<void> delete(String chatId) async {
+    await _chats.delete(chatId);
     if (ref.mounted) await _reload(chatId);
   }
 

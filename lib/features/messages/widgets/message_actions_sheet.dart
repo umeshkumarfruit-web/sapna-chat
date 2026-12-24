@@ -10,6 +10,7 @@ enum MessageAction {
   forward,
   copy,
   edit,
+  info,
   select,
   deleteForMe,
   deleteForEveryone,
@@ -78,6 +79,8 @@ Future<MessageChoice?> showMessageActions(
           action(Icons.copy_rounded, 'Copy', MessageAction.copy),
         if (isMine && canWrite && message.canEdit)
           action(Icons.edit_outlined, 'Edit', MessageAction.edit),
+        if (isMine && message.isSaved)
+          action(Icons.info_outline_rounded, 'Info', MessageAction.info),
       ],
       if (message.isSaved) ...[
         action(

@@ -106,6 +106,23 @@ void main() {
     expect(PushMessage.fromPayload('not json'), isNull);
   });
 
+  test('a closed app tells the server that a message arrived', () async {
+    final requests = <http.Request>[];
+    final isTold = await NotificationReply.delivered(
+      'key',
+      url: 'https://abc.supabase.co',
+      key: 'sb_publishable_x',
+      pause: Duration.zero,
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response('', requests.length == 1 ? 503 : 204);
+      }),
+    );
+    expect(isTold, isTrue);
+    expect(requests.last.url.path, '/rest/v1/rpc/delivered_from_notification');
+    expect(jsonDecode(requests.last.body), {'reply_key': 'key'});
+  });
+
   group('A reply', () {
     Future<(bool, List<http.Request>)> reply(List<int> answers) async {
       final requests = <http.Request>[];

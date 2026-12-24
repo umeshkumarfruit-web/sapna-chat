@@ -1,7 +1,7 @@
 name: sapna_chat
 description: Sapna Chat - a white and orange messaging app. Chats and calls between friends.
 publish_to: 'none'
-version: 5.1.0+6
+version: 5.2.0+7
 
 environment:
   sdk: ^3.13.0

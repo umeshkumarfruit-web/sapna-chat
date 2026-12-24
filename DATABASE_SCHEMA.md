@@ -29,6 +29,8 @@ Twenty-five SQL files in `supabase/migrations` build everything, in order.
 | `023_create_calls` | Calls, their functions and channels |
 | `024_send_push_notifications` | Sends notifications, and answers from them |
 | `025_create_stories` | Stories, who watched and liked them, answers, the private `stories` bucket |
+| `026_create_message_receipt_functions` | When a message arrived and was read, "delivered" from a notification |
+| `027_delete_conversation` | Deleting a chat for one person |
 
 Never edit a file that has already run on a project. Add `026_...sql` instead.
 
@@ -67,7 +69,7 @@ The app has no direct access to the chat tables below, not even for reading.
 
 **conversations**: `type` (direct), `user_one_id` and `user_two_id` (smaller id first, one conversation per pair), `last_message_id`, `last_message_at`, `last_message_seq`, `version` (grows with every change), dates.
 
-**conversation_members**: one row per person. `last_read_seq`, `last_delivered_seq`, `shared_read_seq` (what the other person may know), `cleared_seq`, `is_pinned`, `is_archived`, `is_muted`, dates.
+**conversation_members**: one row per person. `last_read_seq`, `last_delivered_seq`, `shared_read_seq` (what the other person may know), `cleared_seq`, `deleted_seq`, `is_pinned`, `is_archived`, `is_muted`, dates.
 
 **messages**: `id` (made by the app), `sender_id`, `message_type`, `content` (up to 4000 characters), `reply_to_message_id`, `forwarded_from_message_id`, `is_forwarded`, `seq` (place in the conversation), `version`, `edited_at`, `deleted_for_everyone_at`, dates.
 
@@ -117,7 +119,10 @@ The app has no direct access to the chat tables below, not even for reading.
 | `get_stories()`, `get_story(story_id)` | Current stories of me and my friends, or one of them |
 | `post_story(...)`, `delete_story(story_id)` | My stories |
 | `view_story(story_id)`, `like_story(story_id, liked)`, `reply_to_story(...)` | Stories of friends |
-| `reply_from_notification(reply_key, message_id, content)` | Answers with the key of a notification. The only one that works without a session |
+| `get_message_receipt(message_id)` | For the sender: when it arrived and was read |
+| `delete_conversation(conversation)` | For the caller only. The next message lists it again |
+| `reply_from_notification(reply_key, message_id, content)` | Answers with the key of a notification. Works without a session |
+| `delivered_from_notification(reply_key)` | Says that the message of that notification arrived. Works without a session |
 | `block_user(target)`, `unblock_user(target)` | Blocking also ends the friendship and cancels the open request |
 
 ## Triggers

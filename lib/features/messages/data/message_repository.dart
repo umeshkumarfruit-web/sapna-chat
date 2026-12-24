@@ -45,6 +45,9 @@ abstract interface class MessageRepository {
   /// Sets my reaction, or takes it back when [emoji] is null.
   Future<MessageModel> react(String messageId, String? emoji);
 
+  /// When a message of mine arrived and was read.
+  Future<MessageReceipt> receipt(String messageId);
+
   /// The typing signals of one conversation. Nothing about them is stored.
   TypingLink typing(String chatId);
 }
@@ -178,6 +181,16 @@ class SupabaseMessageRepository implements MessageRepository {
   @override
   Future<MessageModel> react(String messageId, String? emoji) =>
       _one('set_reaction', {'message_id': messageId, 'emoji': emoji});
+
+  @override
+  Future<MessageReceipt> receipt(String messageId) => guardRequest(
+    () async => MessageReceipt.fromJson(
+      await _client.rpc<Map<String, dynamic>>(
+        'get_message_receipt',
+        params: {'message_id': messageId},
+      ),
+    ),
+  );
 
   @override
   TypingLink typing(String chatId) => _SupabaseTyping(_client, chatId);

@@ -13,6 +13,9 @@ class _Member {
   int readSeq = 0;
   int deliveredSeq = 0;
   int clearedSeq = 0;
+  int removedSeq = 0;
+  DateTime? deliveredAt;
+  DateTime? readAt;
   bool pinned = false;
   bool archived = false;
   bool muted = false;
@@ -122,9 +125,18 @@ class FakeChats {
   int readBy(String userId, String chatId) =>
       _conversations[chatId]!.members[userId]!.readSeq;
 
-  void markReadBy(String userId, String chatId) {
+  void markDeliveredTo(String userId, String chatId, {DateTime? at}) {
     final chat = _conversations[chatId]!;
     chat.members[userId]!
+      ..deliveredAt = at
+      ..deliveredSeq = chat.messages.length;
+    _signal(chat);
+  }
+
+  void markReadBy(String userId, String chatId, {DateTime? at}) {
+    final chat = _conversations[chatId]!;
+    chat.members[userId]!
+      ..readAt = at
       ..readSeq = chat.messages.length
       ..deliveredSeq = chat.messages.length;
     _signal(chat);
@@ -165,6 +177,7 @@ class FakeChats {
       version: chat.version,
       canSeePresence: people.visiblePresence.contains(peerId),
       canWrite: _canWrite(chat),
+      isListed: chat.messages.length > mine.removedSeq,
       isPinned: mine.pinned,
       isMuted: mine.muted,
       isArchived: mine.archived,
@@ -290,6 +303,17 @@ class _Chats implements ChatRepository {
   });
 
   @override
+  Future<void> delete(String chatId) => server._call(() {
+    final chat = server._open(chatId);
+    chat.members[me]!
+      ..clearedSeq = chat.messages.length
+      ..readSeq = chat.messages.length
+      ..removedSeq = chat.messages.length
+      ..pinned = false
+      ..archived = false;
+  });
+
+  @override
   Future<void> markDelivered() => server._call(() {
     server.deliveries++;
     for (final chat in server._conversations.values) {
@@ -408,6 +432,19 @@ class _Messages implements MessageRepository {
         media: source.media,
         isForwarded: true,
       ),
+    );
+  });
+
+  @override
+  Future<MessageReceipt> receipt(String messageId) => server._call(() {
+    final chat = server._conversations.values.firstWhere(
+      (c) => c.messages.any((m) => m.id == messageId && m.senderId == me),
+    );
+    final seq = chat.messages.firstWhere((m) => m.id == messageId).seq;
+    final peer = chat.members[chat.peerOf(me)]!;
+    return MessageReceipt(
+      deliveredAt: seq <= peer.deliveredSeq ? peer.deliveredAt : null,
+      readAt: seq <= peer.readSeq ? peer.readAt : null,
     );
   });
 

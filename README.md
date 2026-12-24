@@ -93,7 +93,7 @@ Nothing in the app is sample data any more.
 
 **Supabase configuration.** Besides the migrations, nothing new. `016` turns on the `pg_trgm` extension by itself.
 
-**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs the 324 database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
+**Tests.** `flutter test` runs everything that needs no server. With the Supabase CLI, `supabase test db` runs all database checks. The two-account test needs a development project and two test numbers, as [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md#run-the-live-test) explains.
 
 **Known limitations**
 
@@ -116,10 +116,13 @@ Nothing in the app is sample data any more.
 
 **Stories.** `025` creates them: words or a photo for friends, for 24 hours. The owner sees who watched and who liked. An answer lands in the chat with a small picture of the story, which opens it. Muting and reporting stories come later.
 
+**Ticks.** One tick: sent, the other phone has not received it. Two grey ticks: delivered. Two orange ticks: seen. Hold a message of yours and tap **Info** for the times. `026` adds this, and lets an Android phone report "delivered" from the notification while the app is closed.
+
 **Environment variables.** None are new.
 
 **Known limitations**
 
+- Without a notification, "delivered" waits until the app is opened: on the iPhone, on the web, in muted chats and with notifications off.
 - Messages are **not end-to-end encrypted**. They are encrypted on the way and protected by access rules, but whoever runs the Supabase project can read them.
 - Messages that are still waiting to be sent are lost when the app is closed.
 - "Delete for me" reaches your other open devices when they reload the chat.

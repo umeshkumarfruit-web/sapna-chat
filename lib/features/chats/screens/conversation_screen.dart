@@ -21,6 +21,7 @@ import '../../messages/screens/message_search_screen.dart';
 import '../../messages/widgets/forward_sheet.dart';
 import '../../messages/widgets/message_actions_sheet.dart';
 import '../../messages/widgets/message_composer.dart';
+import '../../messages/widgets/message_info_sheet.dart';
 import '../../messages/widgets/message_list.dart';
 import '../../settings/controllers/settings_controller.dart';
 import '../controllers/chats_controller.dart';
@@ -182,6 +183,8 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
           _editing = message;
           _replyingTo = null;
         });
+      case MessageAction.info:
+        await showMessageInfo(context, message);
       case MessageAction.select:
         _toggleSelected(message);
       case MessageAction.deleteForMe:

@@ -22,7 +22,7 @@ In Firebase, open **Project settings > Service accounts > Generate new private k
 
 ## 3. Update the database
 
-Run `supabase/migrations/024_send_push_notifications.sql` and `025_create_stories.sql`, with `supabase db push` or in the **SQL Editor**. `018` to `023` must have run before.
+Run `supabase/migrations/024_send_push_notifications.sql`, `025_create_stories.sql`, `026_create_message_receipt_functions.sql` and `027_delete_conversation.sql`, with `supabase db push` or in the **SQL Editor**. `018` to `023` must have run before.
 
 ## 4. Publish the function
 

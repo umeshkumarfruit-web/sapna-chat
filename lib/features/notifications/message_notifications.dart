@@ -207,10 +207,27 @@ abstract final class MessageNotifications {
   }
 }
 
-/// Answers without a session. A second copy of the session in a background
-/// isolate could sign the person out of the app.
+/// Talks to the server without a session, with the key of a notification. A
+/// second copy of the session in a background isolate could sign the person
+/// out of the app.
 abstract final class NotificationReply {
   static const int _maxTries = 3;
+
+  /// Tells the sender that the message is on this phone.
+  static Future<bool> delivered(
+    String replyKey, {
+    http.Client? client,
+    String url = EnvironmentConfig.supabaseUrl,
+    String key = EnvironmentConfig.supabasePublishableKey,
+    Duration pause = const Duration(seconds: 1),
+  }) => _post(
+    'delivered_from_notification',
+    {'reply_key': replyKey},
+    client: client,
+    url: url,
+    key: key,
+    pause: pause,
+  );
 
   static Future<bool> send(
     String replyKey,
@@ -219,20 +236,32 @@ abstract final class NotificationReply {
     String url = EnvironmentConfig.supabaseUrl,
     String key = EnvironmentConfig.supabasePublishableKey,
     Duration pause = const Duration(seconds: 1),
+  }) => _post(
+    'reply_from_notification',
+    // The same for every try, so the message can never arrive twice.
+    {'reply_key': replyKey, 'message_id': const Uuid().v4(), 'content': text},
+    client: client,
+    url: url,
+    key: key,
+    pause: pause,
+  );
+
+  static Future<bool> _post(
+    String function,
+    Map<String, String> params, {
+    required http.Client? client,
+    required String url,
+    required String key,
+    required Duration pause,
   }) async {
     final connection = client ?? http.Client();
-    // The same for every try, so the message can never arrive twice.
-    final body = jsonEncode({
-      'reply_key': replyKey,
-      'message_id': const Uuid().v4(),
-      'content': text,
-    });
+    final body = jsonEncode(params);
     try {
       for (var attempt = 1; ; attempt++) {
         try {
           final response = await connection
               .post(
-                Uri.parse('$url/rest/v1/rpc/reply_from_notification'),
+                Uri.parse('$url/rest/v1/rpc/$function'),
                 headers: {'apikey': key, 'Content-Type': 'application/json'},
                 body: body,
               )
@@ -241,7 +270,7 @@ abstract final class NotificationReply {
           // The server said no. Asking again would not change that.
           if (response.statusCode < 500) return false;
         } on Exception catch (error) {
-          debugPrint('Reply not sent: ${error.runtimeType}');
+          debugPrint('$function not sent: ${error.runtimeType}');
         }
         if (attempt == _maxTries) return false;
         await Future<void>.delayed(pause);
@@ -260,6 +289,7 @@ Future<void> onBackgroundPush(RemoteMessage push) async {
   if (message == null) return;
   await MessageNotifications.start();
   await MessageNotifications.show(message);
+  await NotificationReply.delivered(message.replyKey);
 }
 
 /// Android calls this, in an isolate of its own, for an answer typed into a

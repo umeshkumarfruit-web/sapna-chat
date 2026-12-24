@@ -34,6 +34,9 @@ abstract interface class ChatRepository {
   /// Clears one conversation, or all of them, for the signed-in person only.
   Future<void> clear([String? chatId]);
 
+  /// Clears one conversation and takes it off the list until the next message.
+  Future<void> delete(String chatId);
+
   /// Tells the senders that this device received their messages.
   Future<void> markDelivered();
 
@@ -86,6 +89,7 @@ class SupabaseChatRepository implements ChatRepository {
       version: number('version'),
       canSeePresence: json['peer_can_see_presence'] == true,
       canWrite: json['can_write'] == true,
+      isListed: json['is_listed'] != false,
       isPinned: json['is_pinned'] == true,
       isMuted: json['is_muted'] == true,
       isArchived: json['is_archived'] == true,
@@ -159,6 +163,14 @@ class SupabaseChatRepository implements ChatRepository {
   Future<void> clear([String? chatId]) => guardRequest(
     () => _client.rpc<void>(
       'clear_conversation',
+      params: {'conversation': chatId},
+    ),
+  );
+
+  @override
+  Future<void> delete(String chatId) => guardRequest(
+    () => _client.rpc<void>(
+      'delete_conversation',
       params: {'conversation': chatId},
     ),
   );

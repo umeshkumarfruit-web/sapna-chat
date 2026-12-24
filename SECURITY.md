@@ -30,7 +30,7 @@ Search can find a person by number only if they turned on **Find me by mobile nu
 
 ## SECURITY DEFINER functions
 
-They run with the owner's rights, so they are kept small: each takes the caller from `auth.uid()`, uses an empty `search_path`, and can be run only by signed-in people. The one exception is `reply_from_notification`, below. Supabase's advisor lists them as warnings. That is expected.
+They run with the owner's rights, so they are kept small: each takes the caller from `auth.uid()`, uses an empty `search_path`, and can be run only by signed-in people. The two exceptions are `reply_from_notification` and `delivered_from_notification`, which need the key of a notification instead. Supabase's advisor lists them as warnings. That is expected.
 
 ## Live presence
 

@@ -17,7 +17,7 @@ import '../../contacts/widgets/live_presence.dart';
 import '../../messages/widgets/message_status_icon.dart';
 import '../controllers/chats_controller.dart';
 
-enum _ChatAction { pin, mute, archive, read, clear }
+enum _ChatAction { pin, mute, archive, read, clear, delete }
 
 class ChatTile extends ConsumerWidget {
   const ChatTile({required this.chat, this.isSelected = false, super.key});
@@ -65,6 +65,12 @@ class ChatTile extends ConsumerWidget {
           value: _ChatAction.clear,
           isDestructive: true,
         ),
+        const SheetAction(
+          icon: Icons.delete_outline_rounded,
+          label: 'Delete chat',
+          value: _ChatAction.delete,
+          isDestructive: true,
+        ),
       ],
     );
     if (action == null || !context.mounted) return;
@@ -80,6 +86,19 @@ class ChatTile extends ConsumerWidget {
         )) {
       return;
     }
+    if (!context.mounted) return;
+    if (action == _ChatAction.delete &&
+        !await AppFeedback.confirm(
+          context,
+          title: 'Delete this chat?',
+          message:
+              'The chat and its messages are removed for you. The other person '
+              'keeps theirs, and a new message brings the chat back.',
+          action: 'Delete chat',
+          destructive: true,
+        )) {
+      return;
+    }
     try {
       switch (action) {
         case _ChatAction.pin:
@@ -90,6 +109,10 @@ class ChatTile extends ConsumerWidget {
           await chats.toggleArchive(chat);
         case _ChatAction.clear:
           await chats.clear(chat.id);
+        case _ChatAction.delete:
+          await chats.delete(chat.id);
+          // Beside the list, on wide screens.
+          if (isSelected && context.mounted) context.go(AppRoutes.chats);
         case _ChatAction.read:
           chats.markRead(chat.id, chat.lastMessage?.seq ?? 0);
       }

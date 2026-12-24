@@ -14,6 +14,7 @@ class ChatModel {
     this.version = 0,
     this.canSeePresence = false,
     this.canWrite = true,
+    this.isListed = true,
     this.isPinned = false,
     this.isMuted = false,
     this.isArchived = false,
@@ -37,6 +38,9 @@ class ChatModel {
 
   /// False after an unfriend or a block. The history stays readable.
   final bool canWrite;
+
+  /// False after "Delete chat", until the next message.
+  final bool isListed;
   final bool isPinned;
   final bool isMuted;
   final bool isArchived;
@@ -70,6 +74,7 @@ class ChatModel {
   }
 
   ChatModel copyWith({
+    bool? isListed,
     bool? isPinned,
     bool? isMuted,
     bool? isArchived,
@@ -85,6 +90,7 @@ class ChatModel {
     version: version,
     canSeePresence: canSeePresence,
     canWrite: canWrite,
+    isListed: isListed ?? this.isListed,
     isPinned: isPinned ?? this.isPinned,
     isMuted: isMuted ?? this.isMuted,
     isArchived: isArchived ?? this.isArchived,
